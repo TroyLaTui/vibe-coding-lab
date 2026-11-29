@@ -8,6 +8,7 @@ const root = path.resolve(__dirname, '../..');
 const back = path.join(root, 'fullstack-todo-app-jwt-authentication');
 require(path.join(back, 'node_modules/ts-node')).register({ project: path.join(back, 'tsconfig.json'), transpileOnly: true });
 const { PrismaClient } = require(path.join(back, 'node_modules/@prisma/client'));
+const { publishedQuestionWhere } = require(path.join(back, 'src/services/questionBankPolicy'));
 const { reviewedBankReady } = require(path.join(back, 'src/services/levelAttemptService'));
 const { bossSeedQuestions } = require(path.join(back, 'prisma/bossSeed'));
 const approvedMigrations = [
@@ -90,7 +91,7 @@ async function publish(db, approved) {
         create: { tenseId: tense.id, order, name: names[i], passScore: 70, coinReward: 50, isBoss: false }, update: {} });
       assert.equal(level.passScore, 70); assert.equal(level.isBoss, false);
       levels.push(level);
-      const existing = await tx.question.findMany({ where: { levelId: level.id } });
+      const existing = await tx.question.findMany({ where: { levelId: level.id, status: null } });
       const codes = new Set(approved[i].questions.map(q => q.code));
       assert(!existing.some(q => q.published && !codes.has(q.code)), 'Unexpected published content');
       for (const [index, q] of approved[i].questions.entries()) {
@@ -104,7 +105,7 @@ async function publish(db, approved) {
           await tx.question.create({ data: { ...content, levelId: level.id, code: q.code, order: index + 1, published: true, reviewedAt: new Date() } });
         }
       }
-      const pool = await tx.question.findMany({ where: { levelId: level.id, published: true } });
+      const pool = await tx.question.findMany({ where: { levelId: level.id, ...publishedQuestionWhere, status: null } });
       assert.equal(pool.length, 40); assert(reviewedBankReady(pool, order));
     }
     const boss = await tx.bossCheckpoint.upsert({ where: { tenseId_groupIndex: { tenseId: tense.id, groupIndex: 1 } },
@@ -154,7 +155,7 @@ async function main() {
     console.log(`Neon ${mode} complete`);
   } finally { await db.$disconnect(); }
 }
-module.exports = { verifySourceMigrations };
+module.exports = { verifySourceMigrations, banks, publish };
 if (require.main === module) {
   main().catch(error => { console.error(error instanceof assert.AssertionError ? 'Safety check failed: ' + error.message.split('\n')[0] : error.message.replace(/postgres(?:ql)?:\/\/\S+/g, '[REDACTED]')); process.exitCode = 1; });
 }
