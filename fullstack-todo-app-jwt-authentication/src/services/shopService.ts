@@ -244,7 +244,7 @@ export class ShopService {
           _sum: { priceVndAtRequest: true },
         }),
       ]);
-      const committed = new Map(totals.map(row => [row.tier, row._sum.priceVndAtRequest ?? 0]));
+      const committed = new Map(totals.map(row => [row.tier, row._sum.priceVndAtRequest]));
       return {
         pendingCount,
         periods: shopTiers.map(tier => ({ tier, periodKey: keys[tier], committedVnd: committed.get(tier) ?? 0 })),

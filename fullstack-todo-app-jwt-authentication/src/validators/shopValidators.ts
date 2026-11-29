@@ -7,6 +7,9 @@ const nonnegativeInteger = z.number().int().min(0).max(maxShopInteger);
 const positiveInteger = nonnegativeInteger.positive();
 const plainText = (maximum: number) => z.string().trim().min(1).max(maximum)
   .refine(value => !/(?:https?:|www\.|<|>)/iu.test(value), 'Chỉ nhập văn bản, không kèm liên kết.');
+const catalogText = (maximum: number) => plainText(maximum)
+  .refine(value => !/(?:₫|\bVND\b|VNĐ|\p{N}[\s.,\p{N}]*(?:đồng|đ(?![\p{L}\p{N}])))/iu.test(value),
+    'Nhập giá VND trong ô giá dành cho quản trị.');
 const iconKey = z.enum(['book', 'star', 'trophy', 'flag', 'medal', 'target']);
 const emoji = z.string().trim().max(24)
   .regex(/^\p{Extended_Pictographic}[\p{Extended_Pictographic}\p{Emoji_Modifier}\uFE0F\u200D]*$/u);
@@ -30,8 +33,8 @@ export const shopAdminQueueQuery = z.object({ ...page, status: z.nativeEnum(Shop
 
 const itemFields = z.object({
   tier: z.nativeEnum(ShopTier),
-  title: plainText(80),
-  description: plainText(360),
+  title: catalogText(80),
+  description: catalogText(360),
   priceVnd: positiveInteger,
   emoji: emoji.nullable(),
   iconKey: iconKey.nullable(),

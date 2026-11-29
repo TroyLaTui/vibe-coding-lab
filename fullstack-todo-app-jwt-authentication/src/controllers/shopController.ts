@@ -8,6 +8,7 @@ import {
 } from '../validators/shopValidators';
 
 const shop = new ShopService();
+const emptyShopBody = emptyShopInput.optional();
 
 function handle(operation: (request: Request, userId: string, response: Response) => Promise<unknown>) {
   return async (req: Request, res: Response, next: NextFunction) => {
@@ -40,7 +41,7 @@ export const studentDetail = handle((req, userId) => {
 });
 export const cancelRedemption = handle((req, userId) => {
   emptyShopInput.parse(req.query);
-  emptyShopInput.parse(req.body ?? {});
+  emptyShopBody.parse(req.body);
   return shop.cancel(userId, shopIdParams.parse(req.params).id);
 });
 
@@ -66,7 +67,7 @@ export const decide = (action: 'approve' | 'reject' | 'fulfill') => handle((req,
   if (action === 'reject') {
     return shop.moderate(id, { action, adminId, reason: shopRejectInput.parse(req.body).reason });
   }
-  emptyShopInput.parse(req.body ?? {});
+  emptyShopBody.parse(req.body);
   return shop.moderate(id, { action, adminId });
 });
 export const adminSummary = handle(req => {
