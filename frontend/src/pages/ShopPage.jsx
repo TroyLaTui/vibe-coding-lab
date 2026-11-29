@@ -6,7 +6,9 @@ import ShopRedemptionHistory from "../components/shop/ShopRedemptionHistory";
 import ShopRequestDialog from "../components/shop/ShopRequestDialog";
 import ShopTierTabs from "../components/shop/ShopTierTabs";
 import { formatNumber, tierLabels } from "../components/shop/shopModel";
-import { buttonClass, panelClass, ShopDialog, ShopError, ShopHeading, ShopLoading } from "../components/shop/ShopUi";
+import { buttonClass, panelClass, ShopDialog, ShopError, ShopLoading } from "../components/shop/ShopUi";
+import { showcaseArt } from "../components/shop/shopShowcase";
+import "../components/shop/shopCatalog.css";
 import useShopAction from "../components/shop/useShopAction";
 import useShopResource from "../components/shop/useShopResource";
 import { cancelShopRequest, getShopHistory, getShopItems, requestShopItem } from "../services/shopService";
@@ -72,16 +74,28 @@ export default function ShopPage() {
     });
   }
 
-  return <div className="mx-auto max-w-6xl space-y-6">
-    <ShopHeading title="Cửa hàng" />
+  return <div className="shop-catalog mx-auto max-w-6xl">
+    <header className="shop-catalog-hero">
+      <div className="shop-catalog-intro">
+        <h1>Cửa hàng</h1>
+        <p>Dùng Đô la Đạt để xin món quà em thích. Phụ huynh sẽ xem yêu cầu trước khi trao quà.</p>
+        <a href="#shop-history" className="shop-catalog-history">Xem lịch sử yêu cầu <span aria-hidden="true">↓</span></a>
+      </div>
+      <div className="shop-catalog-hero-art" aria-hidden="true">
+        <img src={showcaseArt("football")} alt="" width="358" height="358" />
+        <img src={showcaseArt("puzzle-cube")} alt="" width="358" height="358" />
+        <img src={showcaseArt("yoyo")} alt="" width="358" height="358" />
+      </div>
+    </header>
     <ShopTierTabs selected={tier} onSelect={setTier}>
       <ShopError error={catalog.error} retry={catalog.refresh} />
       {catalog.loading && <ShopLoading>Đang tải quà…</ShopLoading>}
       {limit && <>
-        <p className="text-sm text-muted">
-          Hạn mức {tierLabels[tier].toLowerCase()} còn lại <strong className="text-ink">{limit.remaining}/{limit.limit} yêu cầu</strong>
-        </p>
-        {items.length ? <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="shop-catalog-section-heading">
+          <h2>Quà theo {tierLabels[tier].toLowerCase()}</h2>
+          <p>Hạn mức kỳ này <strong>{limit.remaining}/{limit.limit} lượt</strong></p>
+        </div>
+        {items.length ? <div className="shop-catalog-grid">
           {items.map(item => <ShopItemCard key={item.id} item={item} coins={coins} remaining={limit.remaining}
             disabled={action.busy || catalog.loading} onRequest={setSelected} />)}
         </div> : <p className={`${panelClass} text-sm text-muted`}>Chưa có quà đang mở đổi ở mức {tierLabels[tier].toLowerCase()}.</p>}

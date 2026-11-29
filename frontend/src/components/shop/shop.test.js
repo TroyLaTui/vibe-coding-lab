@@ -19,7 +19,7 @@ function load(relativePath, imports = {}) {
   const code = buildSync({
     entryPoints: [filename], bundle: true, write: false, format: "cjs", platform: "node", jsx: "automatic",
     external: ["react", "react/jsx-runtime", "react-router-dom", ...Object.keys(imports).filter(key => key !== "react-router-dom")],
-    define: { "import.meta.env.PROD": "true", "import.meta.env.VITE_API_URL": '""' },
+    define: { "import.meta.env.PROD": "true", "import.meta.env.VITE_API_URL": '""', "import.meta.env.BASE_URL": '"/"' },
   }).outputFiles[0].text;
   const compiled = new Module(filename);
   compiled.filename = filename;
@@ -265,4 +265,29 @@ test("loads an existing icon offer without inventing an emoji and keeps its inac
   assert.equal(draft.iconKey, "medal");
   assert.equal(draft.active, false);
   assert.equal(validateShopDraft({ ...draft, emoji: "🧩" }, policy).fields.emoji, null);
+});
+
+test("shows local catalogue photography for the matching demo title and tier", () => {
+  const markup = renderToStaticMarkup(createElement(Card, {
+    item: { ...item, title: "Bộ sticker bóng đá", tier: "WEEK" }, coins: 10, remaining: 1,
+  }));
+  assert.match(markup, /src="\/shop\/catalog\/football-stickers\.webp"/);
+  assert.match(markup, /alt=""/);
+  assert.doesNotMatch(markup, /priceVnd|VND/);
+});
+
+test("keeps the emoji fallback for custom or renamed items", () => {
+  const markup = renderToStaticMarkup(createElement(Card, {
+    item: { ...item, title: "Sticker do phụ huynh chọn", emoji: "⚽" }, coins: 10, remaining: 1,
+  }));
+  assert.match(markup, /⚽/);
+  assert.doesNotMatch(markup, /\/shop\/catalog\//);
+});
+
+test("does not attach an image to an item with the same name at another tier", () => {
+  const markup = renderToStaticMarkup(createElement(Card, {
+    item: { ...item, title: "Bộ sticker bóng đá", tier: "MONTH", emoji: "⚽" }, coins: 10, remaining: 0,
+  }));
+  assert.match(markup, /Đã dùng hết hạn mức kỳ này/);
+  assert.doesNotMatch(markup, /\/shop\/catalog\//);
 });

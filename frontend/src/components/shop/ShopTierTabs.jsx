@@ -15,11 +15,11 @@ export default function ShopTierTabs({ selected, onSelect, children }) {
   }
 
   return <section className="space-y-4">
-    <div className="grid w-full max-w-xl grid-cols-4 gap-1 rounded-xl border border-line bg-surface p-1" role="tablist" aria-label="Mức quà">
+    <div className="shop-catalog-tabs" role="tablist" aria-label="Mức quà">
       {tiers.map((tier, index) => <button key={tier} id={`${id}-${tier}`} type="button" role="tab"
         aria-selected={selected === tier} aria-controls={`${id}-panel-${tier}`} tabIndex={selected === tier ? 0 : -1}
         onClick={() => onSelect(tier)} onKeyDown={event => pickWithKeyboard(event, index)}
-        className={`min-h-11 min-w-0 rounded-lg px-1 text-sm font-bold ${focusClass} ${selected === tier ? "bg-training text-white" : "text-muted hover:bg-training-soft hover:text-ink"}`}>
+        className={`shop-catalog-tab ${focusClass}`}>
         {tierLabels[tier]}
       </button>)}
     </div>
