@@ -16,6 +16,10 @@ import TenseSelectPage from "../pages/TenseSelectPage";
 import TodoPage from "../pages/TodoPage";
 import WarModePage from "../pages/WarModePage";
 import BossBattlePage from "../pages/BossBattlePage";
+import QuestionAccess from "../components/teacher/QuestionAccess";
+import TeacherQuestionListPage from "../pages/teacher/TeacherQuestionListPage";
+import TeacherQuestionEditPage from "../pages/teacher/TeacherQuestionEditPage";
+import TeacherQuestionReviewPage from "../pages/teacher/TeacherQuestionReviewPage";
 
 /* ============================================================
    App — composition root: guards + route table.
@@ -88,6 +92,16 @@ export default function App() {
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/shop" element={<ShopPage />} />
         <Route path="/war-mode" element={<WarModePage />} />
+        <Route element={<QuestionAccess />}>
+          <Route path="/teacher/questions" element={<TeacherQuestionListPage />} />
+          <Route path="/teacher/questions/:id" element={<TeacherQuestionEditPage />} />
+        </Route>
+        <Route element={<QuestionAccess only="TEACHER" />}>
+          <Route path="/teacher/questions/new" element={<TeacherQuestionEditPage />} />
+        </Route>
+        <Route element={<QuestionAccess only="ADMIN" />}>
+          <Route path="/teacher/questions/review" element={<TeacherQuestionReviewPage />} />
+        </Route>
       </Route>
 
       <Route path="/bosses/:bossId" element={<ProtectedRoute><BossBattlePage /></ProtectedRoute>} />
