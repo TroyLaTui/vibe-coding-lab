@@ -2,6 +2,7 @@ import { useNavigate } from "react-router-dom";
 
 import Card from "../ui/Card";
 import Button from "../ui/Button";
+import { useAuth } from "../../hooks/useAuth";
 
 /* ============================================================
    EventBanner — Footer banner sự kiện theo UI Spec:
@@ -11,6 +12,7 @@ import Button from "../ui/Button";
 
 export default function EventBanner() {
   const navigate = useNavigate();
+  const { user } = useAuth();
 
   return (
     <Card className="p-4 border-t-2 border-gold/30">
@@ -52,14 +54,14 @@ export default function EventBanner() {
           </button>
 
           {/* Action button chính */}
-          <Button
+          {user?.role === "STUDENT" && <Button
             variant="primary"
             size="sm"
             onClick={() => navigate("/shop")}
             className="ml-2"
           >
-            🛒 Cửa hàng · Sắp ra mắt
-          </Button>
+            🛒 Cửa hàng
+          </Button>}
         </div>
       </div>
     </Card>
