@@ -11,6 +11,14 @@ datasource db {
 enum Role {
   STUDENT
   ADMIN
+  TEACHER
+}
+
+enum QuestionStatus {
+  DRAFT
+  IN_REVIEW
+  PUBLISHED
+  ARCHIVED
 }
 
 enum QuestionType {
@@ -62,6 +70,8 @@ model User {
   dailyActivities DailyActivity[]
   streakState StreakState?
   milestones UserMilestone[]
+  authoredQuestions Question[] @relation("QuestionAuthor")
+  reviewedQuestions Question[] @relation("QuestionReviewer")
 
   @@map("users")
 }
@@ -181,13 +191,28 @@ model Question {
   difficulty  QuestionDifficulty @default(EASY)
   reviewedAt  DateTime? @map("reviewed_at")
   published   Boolean @default(false)
+  status      QuestionStatus?
+  createdById String? @map("created_by_id")
+  reviewedById String? @map("reviewed_by_id")
+  archivedAt  DateTime? @map("archived_at")
+  reviewNote  String? @map("review_note")
+  version     Int @default(0)
+  supersedesId String? @map("supersedes_id")
   createdAt   DateTime     @default(now()) @map("created_at")
   updatedAt   DateTime     @updatedAt @map("updated_at")
   level       Level        @relation(fields: [levelId], references: [id], onDelete: Cascade)
   attemptQuestions LevelAttemptQuestion[]
+  createdBy User? @relation("QuestionAuthor", fields: [createdById], references: [id], onDelete: Restrict)
+  reviewedBy User? @relation("QuestionReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  supersedes Question? @relation("QuestionRevision", fields: [supersedesId], references: [id], onDelete: Restrict)
+  revisions Question[] @relation("QuestionRevision")
 
   @@unique([levelId, code])
   @@index([levelId, published, difficulty])
+  @@index([createdById, status, updatedAt])
+  @@index([status, updatedAt])
+  @@index([reviewedById])
+  @@index([supersedesId])
 
   @@map("questions")
 }
