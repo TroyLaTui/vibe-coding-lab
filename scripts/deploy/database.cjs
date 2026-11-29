@@ -24,6 +24,7 @@ const approvedMigrations = [
   '20261125000000_outcomes_dashboard',
   '20261126000000_dashboard_streak_state',
   '20261129000000_teacher_question_authoring',
+  '20261130000000_shop_redemptions',
 ];
 const hashes = [
   '6f9c8ee242156ec2627fbfc5d76e0ba92a4a6f748c732406a8d5741e413f350d',
