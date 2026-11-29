@@ -12,9 +12,10 @@ const PRIMARY = [
   { to: "/leaderboard", label: "Bảng xếp hạng", icon: "trophy" },
 ];
 const UPCOMING = [
-  { label: "Cửa hàng", icon: "shop" },
   { label: "Chế độ Chiến", icon: "shield" },
 ];
+const SHOP = { to: "/shop", label: "Cửa hàng", icon: "shop" };
+const SHOP_ADMIN = { to: "/admin/shop/redemptions", label: "Quản lý Cửa hàng", icon: "shop" };
 const QUESTIONS = { to: "/teacher/questions", label: "Câu hỏi", icon: "pencil" };
 const ROLE_LABELS = { TEACHER: "Giáo viên", ADMIN: "Quản trị viên" };
 
@@ -32,11 +33,14 @@ function NavIcon({ name }) {
   return <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5 shrink-0" aria-hidden>{paths[name]}</svg>;
 }
 
-function SidebarContents({ onClose, onLogout }) {
+function SidebarContents({ onClose, onLogout, pendingShop }) {
   const { user } = useAuth();
   const location = useLocation();
   const learningActive = location.pathname.startsWith("/tenses") || location.pathname.startsWith("/play") || location.pathname === "/levels";
-  const items = canAccessQuestions(user.role) ? [...PRIMARY, QUESTIONS] : PRIMARY;
+  const items = [...PRIMARY];
+  if (canAccessQuestions(user.role)) items.push(QUESTIONS);
+  if (user.role === "STUDENT") items.push(SHOP);
+  if (user.role === "ADMIN") items.push(SHOP_ADMIN);
 
   return (
     <>
@@ -54,14 +58,20 @@ function SidebarContents({ onClose, onLogout }) {
         <div className="space-y-1">
           {items.map((item) => {
             const active = item.to === "/tenses" ? learningActive
-              : item === QUESTIONS ? location.pathname.startsWith(item.to) : location.pathname === item.to;
+              : item === SHOP_ADMIN ? location.pathname.startsWith("/admin/shop/")
+                : item === QUESTIONS ? location.pathname.startsWith(item.to) : location.pathname === item.to;
             return <NavLink
               key={item.to}
               to={item.to}
               onClick={onClose}
               aria-current={active ? "page" : undefined}
               className={`flex min-h-12 items-center gap-3 rounded-xl border-l-[3px] px-3 text-sm font-semibold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${active ? "border-training bg-training-soft text-ink " : "border-transparent text-muted hover:bg-training-soft hover:text-ink"}`}
-            ><NavIcon name={item.icon} />{item.label}</NavLink>;
+            ><NavIcon name={item.icon} /><span>{item.label}</span>
+              {item === SHOP_ADMIN && pendingShop > 0 && <>
+                <span aria-hidden="true" className="ml-auto rounded-full bg-training-soft px-2 py-1 text-xs font-bold text-ink">{pendingShop}</span>
+                <span className="sr-only">{pendingShop} yêu cầu chờ duyệt</span>
+              </>}
+            </NavLink>;
           })}
         </div>
 
@@ -88,7 +98,7 @@ function SidebarContents({ onClose, onLogout }) {
   );
 }
 
-export default function SidebarNav({ isOpen, onClose, onLogout }) {
+export default function SidebarNav({ isOpen, onClose, onLogout, pendingShop }) {
   const drawerRef = useRef(null);
 
   useEffect(() => {
@@ -122,12 +132,12 @@ export default function SidebarNav({ isOpen, onClose, onLogout }) {
   return (
     <>
       <aside className="hidden h-screen min-w-0 flex-col overflow-y-auto border-r border-line bg-surface xl:sticky xl:top-0 xl:flex">
-        <SidebarContents onClose={onClose} onLogout={onLogout} />
+        <SidebarContents onClose={onClose} onLogout={onLogout} pendingShop={pendingShop} />
       </aside>
       {isOpen && <>
         <button type="button" className="fixed inset-0 z-40 bg-night/50 xl:hidden" onClick={onClose} aria-label="Đóng menu" />
         <aside ref={drawerRef} role="dialog" aria-modal="true" className="fixed inset-y-0 left-0 z-50 flex w-[min(280px,calc(100vw-40px))] flex-col overflow-y-auto border-r border-line bg-surface shadow-xl xl:hidden" aria-label="Menu điều hướng">
-          <SidebarContents onClose={onClose} onLogout={onLogout} />
+          <SidebarContents onClose={onClose} onLogout={onLogout} pendingShop={pendingShop} />
         </aside>
       </>}
     </>
