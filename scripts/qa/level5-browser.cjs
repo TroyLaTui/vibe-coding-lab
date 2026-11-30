@@ -4,7 +4,7 @@ const fs = require('fs'), path = require('path'), crypto = require('crypto'), as
 const root = path.resolve(__dirname, '../..'), back = path.join(root, 'fullstack-todo-app-jwt-authentication');
 const state = JSON.parse(fs.readFileSync(path.join(root, '.local-backups/level5-state.json')));
 assert(/^todo_app_coin_test_\d+$/.test(state.name));
-require(path.join(back, 'node_modules/dotenv')).config({ path: path.join(back, '.env') });
+require(path.join(back, 'node_modules/dotenv')).config({ path: path.join(root, '.env') });
 const url = new URL(process.env.DATABASE_URL); url.pathname = '/' + state.name;
 const { PrismaClient } = require(path.join(back, 'node_modules/@prisma/client'));
 const db = new PrismaClient({ datasources: { db: { url: url.href } } });

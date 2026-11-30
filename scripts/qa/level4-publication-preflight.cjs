@@ -1,7 +1,7 @@
 // Read-only identification. Never prints credentials, tokens, or user records.
 const fs = require('fs'), path = require('path'), crypto = require('crypto'), assert = require('assert/strict');
 const root = path.resolve(__dirname, '../..'), back = path.join(root, 'fullstack-todo-app-jwt-authentication');
-require(path.join(back, 'node_modules/dotenv')).config({ path: path.join(back, '.env') });
+require(path.join(back, 'node_modules/dotenv')).config({ path: path.join(root, '.env') });
 const { PrismaClient } = require(path.join(back, 'node_modules/@prisma/client'));
 const db = new PrismaClient();
 const out = path.join(root, '.local-backups/level4-publication-20261017');

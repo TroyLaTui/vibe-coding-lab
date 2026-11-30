@@ -6,7 +6,7 @@ const { spawnSync } = require('child_process');
 const root = path.resolve(__dirname, '../..');
 const back = path.join(root, 'fullstack-todo-app-jwt-authentication');
 const { PrismaClient } = require(path.join(back, 'node_modules/@prisma/client'));
-const local = require(path.join(back, 'node_modules/dotenv')).parse(fs.readFileSync(path.join(back, '.env')));
+const local = require(path.join(back, 'node_modules/dotenv')).parse(fs.readFileSync(path.join(root, '.env')));
 const source = new URL(local.DATABASE_URL);
 assert(['localhost', '127.0.0.1', '[::1]'].includes(source.hostname), 'Only local scratch verification is allowed');
 const name = 'todo_app_coin_test_' + Date.now();

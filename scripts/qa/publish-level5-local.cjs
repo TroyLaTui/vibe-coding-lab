@@ -3,7 +3,7 @@
 const fs = require('fs'), path = require('path'), assert = require('assert/strict');
 const crypto = require('crypto'), { spawnSync } = require('child_process');
 const root = path.resolve(__dirname, '../..'), back = path.join(root, 'fullstack-todo-app-jwt-authentication');
-require(path.join(back, 'node_modules/dotenv')).config({ path: path.join(back, '.env') });
+require(path.join(back, 'node_modules/dotenv')).config({ path: path.join(root, '.env') });
 require(path.join(back, 'node_modules/ts-node')).register({ project: path.join(back, 'tsconfig.json'), transpileOnly: true });
 const { PrismaClient } = require(path.join(back, 'node_modules/@prisma/client'));
 const { captureDatabaseState, canonical, digest, publicTables } = require(path.join(back, 'src/curriculum/presentSimpleLevel2Publication'));

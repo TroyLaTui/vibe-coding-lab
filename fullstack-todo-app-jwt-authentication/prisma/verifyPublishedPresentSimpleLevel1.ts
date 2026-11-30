@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../src/config/loadLocalEnv';
 import assert from 'assert/strict';
 import { randomUUID } from 'crypto';
 import { PrismaClient } from '@prisma/client';

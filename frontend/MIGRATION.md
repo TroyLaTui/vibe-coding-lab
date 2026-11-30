@@ -47,9 +47,7 @@ npm install     # dependencies không đổi, cài lại cho chắc
 npm run dev     # http://localhost:5173 — backend mặc định http://localhost:4000
 ```
 
-Backend (`fullstack-todo-app-jwt-authentication/`): điền `.env`
-(DATABASE_URL, JWT_SECRET, PORT=4000...) → `npx prisma migrate dev &&
-npx prisma db seed` → `npm run dev`.
+Backend: cấu hình `.env` ở thư mục gốc và dùng cơ sở dữ liệu hiện có theo [Database setup](../README.md#database-setup).
 
 ---
 

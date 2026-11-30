@@ -1,17 +1,36 @@
+name: vibe-coding-lab
+
 services:
   db:
-    image: postgres:16-alpine
+    image: ${POSTGRES_IMAGE:?Set POSTGRES_IMAGE to the image for the existing cluster}
     restart: unless-stopped
+    user: postgres
     environment:
-      POSTGRES_DB: todo_app
-      POSTGRES_USER: postgres
-      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the server .env file}
+      PGDATA: ${POSTGRES_DATA_DIR:-/var/lib/postgresql/data}
+    # Run the server directly so the image's initialization entrypoint is never used.
+    entrypoint:
+      - /bin/sh
+      - -ec
+      - |
+        if [ ! -s "$$PGDATA/PG_VERSION" ]; then
+          echo "No existing PostgreSQL cluster at $$PGDATA. Check the volume and data directory." >&2
+          exit 1
+        fi
+        exec postgres -D "$$PGDATA" -c 'listen_addresses=*' -c port=5432
     volumes:
-      - todo_postgres_data:/var/lib/postgresql/data
+      - type: volume
+        source: existing_postgres
+        target: ${POSTGRES_VOLUME_MOUNT:-/var/lib/postgresql/data}
+        volume:
+          nocopy: true
     ports:
-      - "5433:5432"
+      - "127.0.0.1:5432:5432"
+    networks:
+      default:
+        aliases:
+          - backend
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U postgres -d todo_app -p 5432"]
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -p 5432"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -20,17 +39,18 @@ services:
     build:
       context: ./fullstack-todo-app-jwt-authentication
     restart: unless-stopped
+    # The same localhost:5432 URL works on the host and in the backend.
+    network_mode: service:db
     environment:
       NODE_ENV: production
       PORT: 4000
-      DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the server .env file}@db:5432/todo_app
+      DATABASE_URL: ${DATABASE_URL:?Set DATABASE_URL for the existing database in .env}
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the server .env file}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
     depends_on:
       db:
         condition: service_healthy
-    expose:
-      - "4000"
+        restart: true
 
   frontend:
     build:
@@ -39,7 +59,9 @@ services:
         VITE_GOOGLE_CLIENT_ID: ${VITE_GOOGLE_CLIENT_ID:-}
     restart: unless-stopped
     depends_on:
-      - backend
+      backend:
+        condition: service_started
+        restart: true
     ports:
       - "${FRONTEND_PORT:-5003}:5003"
 
@@ -55,4 +77,6 @@ services:
       - "127.0.0.1:${ADMINER_PORT:-18080}:8080"
 
 volumes:
-  todo_postgres_data:
+  existing_postgres:
+    external: true
+    name: ${OLD_POSTGRES_VOLUME:?Set OLD_POSTGRES_VOLUME to the exact existing Docker volume name}

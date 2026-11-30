@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../src/config/loadLocalEnv';
 import { createHash } from 'crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'fs';
 import { dirname, join, resolve } from 'path';
