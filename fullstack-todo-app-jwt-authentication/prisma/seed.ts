@@ -1,3 +1,4 @@
+import '../src/config/loadLocalEnv';
 import { PrismaClient, Role, QuestionType } from '@prisma/client';
 import bcrypt from 'bcryptjs';
 import { seedBoss } from './bossSeed';

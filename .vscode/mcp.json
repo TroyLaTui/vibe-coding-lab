@@ -2,12 +2,27 @@
   "servers": {
     "filesystem": {
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-filesystem", "${workspaceFolder}"]
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "${workspaceFolder}"
+      ]
     },
     "postgres": {
       "command": "npx",
-      "args": ["-y", "@modelcontextprotocol/server-postgres",
-                "postgresql://mcp_readonly:Dattuna0909%24@localhost:5432/todo_app"]
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-postgres",
+        "${input:postgresReadOnlyUrl}"
+      ]
     }
-  }
-} 
+  },
+  "inputs": [
+    {
+      "id": "postgresReadOnlyUrl",
+      "type": "promptString",
+      "description": "PostgreSQL connection URL for the read-only MCP role",
+      "password": true
+    }
+  ]
+}

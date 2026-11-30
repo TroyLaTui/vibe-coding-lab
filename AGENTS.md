@@ -28,4 +28,4 @@ Recent commits use short, imperative summaries such as `Fix Bug levelPage 34` an
 
 ## Configuration & Secrets
 
-Copy each application's `.env.example` to a local `.env` and set database, JWT, API, and Google OAuth values as needed. Keep secrets out of commits; `.env` files are ignored. Apply Prisma migrations when changing the database schema.
+Use the root `.env.example` for backend and Docker settings and `frontend/.env.example` for standalone frontend settings. Keep secrets in ignored `.env` files. Follow [Database setup](README.md#database-setup) when applying Prisma migrations to the existing database.

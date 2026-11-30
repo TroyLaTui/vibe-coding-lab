@@ -2,7 +2,7 @@
 const fs = require('fs'), path = require('path'), assert = require('assert/strict'), crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 const root = path.resolve(__dirname, '../..'), back = path.join(root, 'fullstack-todo-app-jwt-authentication');
-require(path.join(back, 'node_modules/dotenv')).config({ path: path.join(back, '.env') });
+require(path.join(back, 'node_modules/dotenv')).config({ path: path.join(root, '.env') });
 const { PrismaClient } = require(path.join(back, 'node_modules/@prisma/client'));
 const source = new URL(process.env.DATABASE_URL), privateDir = path.join(root, '.local-backups');
 assert.equal(source.hostname, 'localhost'); assert.equal(source.port, '5432'); assert.equal(source.pathname, '/todo_app'); assert.equal(source.searchParams.get('schema') || 'public', 'public');

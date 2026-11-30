@@ -5,7 +5,7 @@ const crypto = require('crypto');
 const { spawn, spawnSync } = require('child_process');
 const root = path.resolve(__dirname, '../..');
 const backend = path.join(root, 'fullstack-todo-app-jwt-authentication');
-require(path.join(backend, 'node_modules/dotenv')).config({ path: path.join(backend, '.env') });
+require(path.join(backend, 'node_modules/dotenv')).config({ path: path.join(root, '.env') });
 const { PrismaClient } = require(path.join(backend, 'node_modules/@prisma/client'));
 const source = new URL(process.env.DATABASE_URL);
 if (source.hostname !== 'localhost' || source.port !== '5432' || source.pathname !== '/todo_app' || (source.searchParams.get('schema') || 'public') !== 'public') throw Error('Unexpected source');

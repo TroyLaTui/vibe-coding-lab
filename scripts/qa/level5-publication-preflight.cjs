@@ -2,7 +2,7 @@
 const fs=require('fs'),path=require('path'),assert=require('node:assert/strict'),crypto=require('crypto');
 const root=path.resolve(__dirname,'../..'), back=path.join(root,'fullstack-todo-app-jwt-authentication');
 const out=path.join(root,'.local-backups/level5-publication-20261017');
-require(path.join(back,'node_modules/dotenv')).config({path:path.join(back,'.env')});
+require(path.join(back,'node_modules/dotenv')).config({path:path.join(root,'.env')});
 require(path.join(back,'node_modules/ts-node')).register({project:path.join(back,'tsconfig.json'),transpileOnly:true});
 const {PrismaClient}=require(path.join(back,'node_modules/@prisma/client'));
 const {assertLocalPublicationUrl,assertLocalDatabaseIdentity}=require(path.join(back,'src/curriculum/localPublicationSafety'));

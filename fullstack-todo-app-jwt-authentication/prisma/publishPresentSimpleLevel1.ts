@@ -1,4 +1,4 @@
-import 'dotenv/config';
+import '../src/config/loadLocalEnv';
 import { PrismaClient } from '@prisma/client';
 import { inspectLevel1Publication, loadLevel1Bank, publishLevel1Bank } from '../src/curriculum/presentSimpleLevel1Publication';
 

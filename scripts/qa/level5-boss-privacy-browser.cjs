@@ -3,7 +3,7 @@ const root = path.resolve(__dirname, '../..'), back = path.join(root, 'fullstack
 const state = JSON.parse(fs.readFileSync(path.join(root, '.local-backups/level5-state.json')));
 const latest = JSON.parse(fs.readFileSync(path.join(state.out, 'latest-browser.json'))), run = path.basename(latest.out).replace('browser-', '');
 const credentials = JSON.parse(fs.readFileSync(path.join(root, '.local-backups/level5-credentials-' + run + '.json')));
-require(path.join(back, 'node_modules/dotenv')).config({ path: path.join(back, '.env') });
+require(path.join(back, 'node_modules/dotenv')).config({ path: path.join(root, '.env') });
 const url = new URL(process.env.DATABASE_URL); assert(/^todo_app_coin_test_\d+$/.test(state.name)); url.pathname = '/' + state.name;
 const { PrismaClient } = require(path.join(back, 'node_modules/@prisma/client')), db = new PrismaClient({ datasources: { db: { url: url.href } } });
 const { chromium } = require(path.join(root, '.local-backups/level3-uat-tools/node_modules/playwright-core'));

@@ -32,7 +32,7 @@ function main() {
     const fs = require('fs');
     const dotenv = require(path.join(root, 'fullstack-todo-app-jwt-authentication/node_modules/dotenv'));
     const front = dotenv.parse(fs.readFileSync(path.join(root, 'frontend/.env')));
-    const back = dotenv.parse(fs.readFileSync(path.join(root, 'fullstack-todo-app-jwt-authentication/.env')));
+    const back = dotenv.parse(fs.readFileSync(path.join(root, '.env')));
     const client = front.VITE_GOOGLE_CLIENT_ID;
     assert(client && client === back.GOOGLE_CLIENT_ID && /\.apps\.googleusercontent\.com$/.test(client), 'Matching existing Google Web client required');
     for (const name of ['GOOGLE_CLIENT_ID', 'VITE_GOOGLE_CLIENT_ID']) {

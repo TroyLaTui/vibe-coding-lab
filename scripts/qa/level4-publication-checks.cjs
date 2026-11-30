@@ -2,7 +2,7 @@ const fs = require('fs'), path = require('path'), assert = require('assert/stric
 const { spawnSync } = require('child_process'), Module = require('module');
 const root = path.resolve(__dirname, '../..'), back = path.join(root, 'fullstack-todo-app-jwt-authentication');
 const out = path.join(root, '.local-backups/level4-publication-20261017');
-require(path.join(back, 'node_modules/dotenv')).config({ path: path.join(back, '.env') });
+require(path.join(back, 'node_modules/dotenv')).config({ path: path.join(root, '.env') });
 const save = (name, data) => fs.writeFileSync(path.join(out, name), JSON.stringify(data, null, 2), { flag: 'wx' });
 async function main() {
   const action = process.argv[2];
