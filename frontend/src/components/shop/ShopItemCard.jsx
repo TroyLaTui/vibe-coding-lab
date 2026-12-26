@@ -1,27 +1,31 @@
 import { useId } from "react";
+import AcademyIcon from "../ui/AcademyIcon";
 import Button from "../ui/Button";
 import { formatNumber, giftAvailability } from "./shopModel";
 import { buttonClass, GiftIcon } from "./ShopUi";
+import { shopItemArt, showcaseArt } from "./shopShowcase";
 
 export default function ShopItemCard({ item, coins, remaining, disabled, onRequest }) {
   const id = useId();
   const { affordable, canRequest, progress } = giftAvailability(coins, item.priceCoins, remaining);
-  return <article aria-labelledby={id} className="academy-card flex min-w-0 flex-col gap-4 overflow-hidden p-4 sm:p-5">
-    <div className="flex items-start gap-3">
-      <GiftIcon item={item} />
-      <div className="min-w-0 flex-1 space-y-1">
-        <h2 id={id} className="break-words font-display text-lg font-bold text-ink">{item.title}</h2>
-        <p className="break-words font-bold text-accent">{formatNumber(item.priceCoins)} Đô la Đạt</p>
-      </div>
+  const art = shopItemArt(item);
+  const status = affordable
+    ? (remaining > 0 ? "Đủ Đô la Đạt" : "Đã dùng hết hạn mức kỳ này")
+    : `Chưa đủ Đô la Đạt · Cần thêm ${formatNumber(item.priceCoins - progress)}`;
+
+  return <article aria-labelledby={id} className="shop-gift">
+    <div className="shop-gift-picture" style={art && { backgroundColor: art.background }}>
+      {art ? <img src={showcaseArt(art.key)} alt="" width="358" height="358" decoding="async" loading="lazy" /> : <GiftIcon item={item} />}
     </div>
-    <p className="flex-1 whitespace-pre-wrap break-words text-sm leading-relaxed text-muted">{item.description}</p>
-    <div className="space-y-2 border-t border-line pt-3">
-      <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 text-xs font-semibold">
-        <span className={affordable ? "text-success" : "text-muted"}>{affordable ? "Đủ Đô la Đạt" : "Chưa đủ Đô la Đạt"}</span>
-        <span className="text-muted">{formatNumber(progress)} / {formatNumber(item.priceCoins)}</span>
+    <div className="shop-gift-body">
+      <h3 id={id}>{item.title}</h3>
+      <p className="shop-gift-description">{item.description}</p>
+      <p className="shop-gift-price"><AcademyIcon name="coin" className="h-5 w-5 shrink-0" /> {formatNumber(item.priceCoins)} Đô la Đạt</p>
+      <div className="shop-gift-progress">
+        <p className={canRequest ? "text-success" : "text-muted"}>{status}</p>
+        <progress aria-label={`Tiến độ đổi ${item.title}`} max={item.priceCoins} value={progress} />
       </div>
-      <progress aria-label={`Tiến độ đổi ${item.title}`} className="block h-2 w-full accent-training" max={item.priceCoins} value={progress} />
+      <Button type="button" className={buttonClass} disabled={disabled || !canRequest} onClick={() => onRequest(item)}>Xin quà</Button>
     </div>
-    <Button type="button" className={buttonClass} disabled={disabled || !canRequest} onClick={() => onRequest(item)}>Xin quà</Button>
   </article>;
 }
