@@ -1,0 +1,28 @@
+{
+  "inputs": [
+    {
+      "type": "promptString",
+      "id": "mcp-readonly-password",
+      "description": "Mật khẩu PostgreSQL của user mcp_readonly (URL-encode nếu có ký tự đặc biệt)",
+      "password": true
+    }
+  ],
+  "servers": {
+    "filesystem": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-filesystem",
+        "${workspaceFolder}"
+      ]
+    },
+    "postgres": {
+      "command": "npx",
+      "args": [
+        "-y",
+        "@modelcontextprotocol/server-postgres",
+        "postgresql://mcp_readonly:${input:mcp-readonly-password}@localhost:5432/todo_app"
+      ]
+    }
+  }
+}

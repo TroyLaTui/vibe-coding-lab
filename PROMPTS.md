@@ -39,8 +39,11 @@
 ## MẸO: CẤU HÌNH MCP KHÁC NHAU GIỮA CÁC CÔNG CỤ
 -   Claude Code: file .mcp.json ở thư mục gốc, key "mcpServers", kiểm tra qua lệnh
     Terminal `claude mcp list`
--   VS Code Copilot (đang dùng cho dự án này): file .vscode/mcp.json, key "servers",
-    kiểm tra qua Command Palette `Ctrl+Shift+P → MCP: List Servers`, hoặc xem log chi
+-   VS Code Copilot (đang dùng cho dự án này): file .vscode/mcp.json, key "servers".
+    File này KHÔNG commit (đã ignore). Tạo bằng cách copy `.vscode/mcp.example.json`
+    thành `.vscode/mcp.json`; mật khẩu `mcp_readonly` được VS Code hỏi khi khởi động
+    server (`inputs` → `promptString`, `password: true`), không ghi thẳng vào file.
+    Kiểm tra qua Command Palette `Ctrl+Shift+P → MCP: List Servers`, hoặc xem log chi
     tiết tại Output panel → chọn "MCP: [tên server]"
 ## CẢNH BÁO: PHÂN QUYỀN KHI TRAO QUYỀN CHO MCP
 -   MCP server kết nối database với quyền superuser đồng nghĩa AI có thể chạy DROP

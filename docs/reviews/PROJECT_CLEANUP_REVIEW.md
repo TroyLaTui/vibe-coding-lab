@@ -142,12 +142,17 @@ Không đổi API contract, UI, nghiệp vụ, schema hay version package. Khôn
 
 Các mục được đánh dấu ✔ là đã kiểm chứng trực tiếp. Các mục còn lại là kết quả review tĩnh, có dẫn file và dòng.
 
+> **Cập nhật trạng thái 2026-12-26 (Phiên 02, xem [02_REPOSITORY_SECURITY.md](02_REPOSITORY_SECURITY.md)):**
+> - **S1: PENDING USER ACTION.** Hai Chrome profile đã được gỡ khỏi Git tracking (`git rm --cached`, bản local còn nguyên) và `.gitignore` đã chặn profile mới. Thay đổi này chưa được commit hay push. Dữ liệu vẫn còn trong lịch sử `origin/master` public.
+> - **S2: PENDING USER ACTION.** `.vscode/mcp.json` đã được gỡ khỏi tracking, có thêm file mẫu `.vscode/mcp.example.json` (dùng `inputs`, không chứa mật khẩu). Mật khẩu `mcp_readonly` **chưa được đổi** và vẫn còn trong lịch sử public.
+> - Nội dung review gốc bên dưới được giữ nguyên.
+
 | ID | Module | Vấn đề | Ảnh hưởng | Đề xuất | Ưu tiên |
 |----|--------|--------|-----------|---------|---------|
-| S1 | Repo/Bảo mật | Hai Chrome profile đầy đủ được commit (`Login Data`, `Cookies`, `History`) ✔ | Có thể lộ cookie hoặc session của phiên QA, và nằm vĩnh viễn trong lịch sử Git | `git rm --cached`, thêm vào `.gitignore`, cân nhắc rewrite history (`git filter-repo`), đăng xuất hoặc thu hồi các session liên quan | **P0** |
+| S1 | Repo/Bảo mật | Hai Chrome profile đầy đủ được commit (`Login Data`, `Cookies`, `History`) ✔ | Có thể lộ cookie hoặc session của phiên QA, và nằm vĩnh viễn trong lịch sử Git | `git rm --cached`, thêm vào `.gitignore`, cân nhắc rewrite history (`git filter-repo`), đăng xuất hoặc thu hồi các session liên quan | **P0** · **PENDING USER ACTION** (2026-12-26) |
 | B1 | Backend/Auth | Đăng nhập sai mật khẩu, đăng ký email trùng và todo không tồn tại đều trả **500** ✔. `authService.ts:52,69,73,79` throw `Error` thường, `authController.ts` chỉ xử lý ZodError, còn `errorHandler.ts:12` trả 500 cho mọi lỗi khác. | UX sai (frontend hiện "lỗi hệ thống"), log nhiễu, khó phân biệt lỗi thật | Tạo lớp `HttpError` (401/404/409) và map trong `errorHandler`. Thêm test HTTP cho các trường hợp này. | **P0** |
 | B2 | Backend/Auth | Không có rate limit cho `/auth/login`, `/auth/register`, `/auth/google` ✔ (`app.ts` không có limiter) | Brute force, credential stuffing | Dùng `express-rate-limit` hoặc giới hạn ở tầng proxy | **P0** |
-| S2 | Config/Bảo mật | `.vscode/mcp.json` được track ✔. File chứa connection string PostgreSQL có mật khẩu (user `mcp_readonly`). `.gitignore` có `.vscode/` nhưng file đã bị track từ trước. | Lộ credential trong history | Đổi mật khẩu user này, chuyển sang biến môi trường hoặc `inputs`, `git rm --cached` | P1 |
+| S2 | Config/Bảo mật | `.vscode/mcp.json` được track ✔. File chứa connection string PostgreSQL có mật khẩu (user `mcp_readonly`). `.gitignore` có `.vscode/` nhưng file đã bị track từ trước. | Lộ credential trong history | Đổi mật khẩu user này, chuyển sang biến môi trường hoặc `inputs`, `git rm --cached` | P1 · **PENDING USER ACTION** (2026-12-26) |
 | B3 | Backend/Auth | Google login tự động liên kết với tài khoản password có cùng email (`authService.ts:120-124`) | Rủi ro chiếm tài khoản trước (pre-hijacking) | Yêu cầu xác nhận mật khẩu khi liên kết, hoặc vô hiệu password cũ | P1 |
 | B4 | Backend/Auth | JWT giữ role trong 8 giờ. Logout chỉ xóa cookie, không thu hồi phía server. `/api/admin/test` dùng `requireRole` đọc role từ token. | Role bị hạ vẫn còn hiệu lực trên route đó | Dùng `requireCurrentRole` ở mọi nơi. Cân nhắc `tokenVersion`. | P1 |
 | B5 | Prisma seed | `prisma/seed.ts:235-237` lỗi TS2339 (`def.passScore`, `coinReward`, `isBoss` không có trong union `LEVELS`) ✔. Lỗi tái hiện bằng `tsc --strict`. | `npm run seed` (ts-node có type-check) có khả năng fail. Tôi chưa chạy seed để tránh ghi DB. | Thêm field tùy chọn vào kiểu, hoặc kiểm tra bằng `'passScore' in def` | P1 |

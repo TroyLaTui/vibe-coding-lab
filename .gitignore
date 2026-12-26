@@ -8,13 +8,20 @@ build/
 *.js.map
 *.css.map
 
-# Environment
+# Environment (mẫu .env.example được phép commit)
 .env
 .env.local
 .env.*
+!.env.example
+!**/.env.example
 
-# Editors
-.vscode/
+# Editors / local tool config
+# .vscode chỉ commit file mẫu; mcp.json thật chứa credential nên phải ở local
+.vscode/*
+!.vscode/mcp.example.json
+.mcp.json
+.claude/settings.local.json
+.devin/config.local.json
 .idea/
 *.swp
 *.swo
@@ -25,6 +32,45 @@ logfile
 
 # Temp files
 *.tmp
+
+# Credentials / private keys
+*.pem
+*.key
+*.p12
+*.pfx
+id_rsa*
+id_ed25519*
+*-credentials.json
+
+# Browser profiles sinh ra khi chạy QA (chứa cookie/session, KHÔNG commit)
+**/chrome-profile/
+**/cdp-profile/
+**/*-chrome-profile/
+**/*-browser-profile/
+**/profile-[0-9]*/
+test-results/**/profile/
+docs/qa/**/profile/
+# Lưới an toàn: file đặc trưng của Chrome profile ở bất kỳ đâu
+Local State
+Cookies
+Cookies-journal
+Login Data
+Login Data-journal
+Login Data For Account
+Login Data For Account-journal
+Web Data
+Web Data-journal
+Safe Browsing Cookies
+
+# Test runner cache / reports tạm (test-results/ là evidence nên vẫn được theo dõi)
+playwright-report/
+blob-report/
+.jest-cache/
+
+# Local database artifacts
+*.dump
+*.sqlite
+*.sqlite3
 
 # Coverage
 coverage/
@@ -67,5 +113,3 @@ coverage/
 *.so
 *.a
 *.out
-.vercel
-.env*
