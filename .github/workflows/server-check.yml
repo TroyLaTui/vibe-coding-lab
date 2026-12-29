@@ -1,0 +1,42 @@
+name: Server check
+
+# Read-only look at the VPS before a deploy: changes nothing on the server.
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - name: Report what the VPS has
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PASSWORD: ${{ secrets.DEPLOY_PASSWORD }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install --yes -qq sshpass >/dev/null
+          cat > check.sh <<'SCRIPT'
+          echo "== system"; . /etc/os-release && echo "$PRETTY_NAME"; df -h / | tail -1; free -m | sed -n 2p
+          echo "== docker"; docker --version 2>&1; docker compose version 2>&1
+          echo "== git"; git --version 2>&1
+          echo "== deploy path: $1"
+          if [ -d "$1/.git" ]; then
+            cd "$1" && echo "repo: yes" && git remote get-url origin && git branch --show-current && git log --oneline -1
+            git status --short | head -10
+            [ -f .env ] && echo ".env: yes ($(grep -cE '^(POSTGRES_PASSWORD|JWT_SECRET)=.+' .env) of 2 required keys set)" || echo ".env: no"
+          else
+            echo "repo: no"; ls -la "$1" 2>&1 | head -5
+          fi
+          echo "== containers"; docker ps -a --format '{{.Names}}\t{{.Image}}\t{{.Status}}\t{{.Ports}}' 2>&1
+          echo "== volumes"; docker volume ls --format '{{.Name}}' 2>&1
+          echo "== listening ports"; ss -ltnp 2>/dev/null | awk 'NR>1{print $4}' | sort -u
+          echo "== firewall"; (ufw status 2>&1 || true) | head -15
+          echo "== other checkouts"; find / -maxdepth 4 -name docker-compose.yml -path '*vibe*' 2>/dev/null | head
+          SCRIPT
+          SSHPASS="$DEPLOY_PASSWORD" sshpass -e ssh -o StrictHostKeyChecking=accept-new -o PreferredAuthentications=password -o PubkeyAuthentication=no \
+            "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- $(printf '%q' "$DEPLOY_PATH")" < check.sh
