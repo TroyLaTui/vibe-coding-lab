@@ -1,11 +1,15 @@
 #!/usr/bin/env bash
-# Runs on the VPS. The deploy job copies it to a temporary file there and runs: bash <file> <checkout path>.
+# Runs on the VPS. The deploy job copies it to a temporary file there and runs:
+#   bash <file> <checkout path> [fresh]
+# "fresh" moves the app to a new, empty database volume with new secrets and leaves the old volume
+# untouched; the lessons and the Shop are then loaded from the repository.
 # Touches only this app's checkout, its Compose project and the backup folder.
 # Never prints secret values: the job log of a public repository is public.
 set -euo pipefail
 # Commands such as docker compose exec read stdin; give them nothing so they cannot swallow input.
 exec </dev/null
 app_dir=$1
+fresh=${2:-}
 repo=https://github.com/TroyLaTui/vibe-coding-lab.git
 backups=/opt/vibe-coding-lab-backups
 cd "$app_dir"
@@ -14,6 +18,8 @@ umask 077
 say() { printf '\n== %s\n' "$*"; }
 env_has() { grep -qE "^$1=.+" .env; }
 env_set() { printf '%s=%s\n' "$1" "$2" >> .env; }
+env_replace() { sed -i "/^$1=/d" .env; env_set "$1" "$2"; }
+env_get() { { grep -E "^$1=" .env || true; } | tail -1 | cut -d= -f2-; }
 
 say "Checkout"
 git remote get-url origin >/dev/null 2>&1 || git remote add origin "$repo"
@@ -33,7 +39,21 @@ if ! git diff --quiet -- docker-compose.yml; then
   echo "Edited docker-compose.yml saved with git stash"
 fi
 
-volume_has_data=$(docker run --rm -v vibe-coding-lab_todo_postgres_data:/d:ro alpine sh -c 'test -f /d/PG_VERSION && echo yes || echo no' 2>/dev/null || echo no)
+if [ "$fresh" = fresh ]; then
+  say "New database"
+  old_volume=$(env_get POSTGRES_VOLUME); old_volume=${old_volume:-vibe-coding-lab_todo_postgres_data}
+  new_volume="sun_academy_db_$(date +%Y%m%d%H%M)"
+  docker compose stop db >/dev/null 2>&1 || true
+  docker compose rm -f db >/dev/null 2>&1 || true
+  env_replace POSTGRES_VOLUME "$new_volume"
+  env_replace POSTGRES_PASSWORD "$(openssl rand -hex 32)"
+  env_replace JWT_SECRET "$(openssl rand -hex 32)"
+  mkdir -p "$backups"
+  echo "$(date -Is) The app moved from volume $old_volume to $new_volume. $old_volume is kept, unused." >> "$backups/README.txt"
+  echo "Now using $new_volume with new secrets. The old volume $old_volume is kept and no longer used."
+fi
+volume=$(env_get POSTGRES_VOLUME); volume=${volume:-vibe-coding-lab_todo_postgres_data}
+volume_has_data=$(docker run --rm -v "$volume":/d:ro alpine sh -c 'test -f /d/PG_VERSION && echo yes || echo no' 2>/dev/null || echo no)
 if ! env_has POSTGRES_PASSWORD; then
   if [ "$volume_has_data" = yes ]; then
     echo "The database already holds data but no POSTGRES_PASSWORD is known. Stopping without changes."; exit 1
@@ -65,17 +85,33 @@ say "Build and start"
 docker compose up -d --build --remove-orphans
 
 say "Migrations"
-for i in $(seq 1 36); do
-  docker compose exec -T db psql -U postgres -d todo_app -Atc "select to_regclass('public.shop_settings') is not null" 2>/dev/null | grep -qx t && break
+# The backend applies them when it starts; wait until every migration in the checkout is done.
+expected=$(find fullstack-todo-app-jwt-authentication/prisma/migrations -mindepth 1 -maxdepth 1 -type d | wc -l)
+applied=0
+for i in $(seq 1 60); do
+  applied=$(docker compose exec -T db psql -U postgres -d todo_app -Atc "select count(*) from _prisma_migrations where finished_at is not null" 2>/dev/null || echo 0)
+  [ "$applied" = "$expected" ] && break
   sleep 5
 done
-docker compose exec -T db psql -U postgres -d todo_app -Atc "select count(*) || ' migrations applied' from _prisma_migrations where finished_at is not null"
+echo "$applied of $expected migrations applied"
+if [ "$applied" != "$expected" ]; then
+  docker compose logs --no-color --tail 40 backend 2>&1 | sed -E 's#(postgres(ql)?://)[^ ]*#\1***#g'
+  exit 1
+fi
+
+say "Lessons"
+if [ "$(docker compose exec -T db psql -U postgres -d todo_app -Atc 'select count(*) from tenses')" = 0 ]; then
+  docker compose exec -T db psql -1 -q -v ON_ERROR_STOP=1 -U postgres -d todo_app < scripts/deploy/content-present-simple.sql
+  echo "Loaded $(docker compose exec -T db psql -U postgres -d todo_app -Atc 'select count(*) from questions') questions"
+else
+  echo "Lessons already present: nothing loaded"
+fi
 
 say "Shop"
 docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d todo_app < scripts/admin/shop-catalog.sql 2>&1 | { grep -E 'NOTICE|ERROR' || true; } | sed 's/.*NOTICE: *//'
 
 say "Health"
-port=$(grep -E '^FRONTEND_PORT=' .env | tail -1 | cut -d= -f2-); port=${port##*:}
+port=$(env_get FRONTEND_PORT); port=${port##*:}
 for i in $(seq 1 20); do
   code=$(curl -s -o /dev/null -w '%{http_code}' "http://127.0.0.1:${port:-5003}/api/tenses" || true)
   [ "$code" = 401 ] && break; sleep 3
