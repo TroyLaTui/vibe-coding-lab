@@ -85,19 +85,16 @@ jobs:
     environment: production
     runs-on: ubuntu-latest
     steps:
-      - name: Pull latest code and deploy on VPS
+      - uses: actions/checkout@v4
+      - name: Back up, update and restart the app on the VPS
         env:
           DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
           DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
           DEPLOY_PASSWORD: ${{ secrets.DEPLOY_PASSWORD }}
           DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
         run: |
-          sudo apt-get update
-          sudo apt-get install --yes sshpass
-          # The backend applies migrations when it starts. Wait for the Shop tables, then open the
-          # Shop once from the catalogue; the SQL does nothing when the Shop is already configured.
-          remote_command=$(printf '%s' \
-            "cd $(printf '%q' "$DEPLOY_PATH") && git pull --ff-only origin master && docker compose up -d --build" \
-            " && for i in \$(seq 1 36); do docker compose exec -T db psql -U postgres -d todo_app -Atc \"select to_regclass('public.shop_settings') is not null\" | grep -qx t && break; sleep 5; done" \
-            " && docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d todo_app < scripts/admin/shop-catalog.sql")
-          SSHPASS="$DEPLOY_PASSWORD" sshpass -e ssh -o StrictHostKeyChecking=accept-new -o PreferredAuthentications=password -o PubkeyAuthentication=no "$DEPLOY_USER@$DEPLOY_HOST" "$remote_command"
+          sudo apt-get update -qq && sudo apt-get install --yes -qq sshpass >/dev/null
+          # scripts/deploy/vps-deploy.sh backs up the database, updates the checkout, rebuilds,
+          # waits for migrations and opens the Shop once. It never prints secret values.
+          SSHPASS="$DEPLOY_PASSWORD" sshpass -e ssh -o StrictHostKeyChecking=accept-new -o PreferredAuthentications=password -o PubkeyAuthentication=no \
+            "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- $(printf '%q' "$DEPLOY_PATH")" < scripts/deploy/vps-deploy.sh
