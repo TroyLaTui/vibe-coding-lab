@@ -18,8 +18,11 @@ import { attemptRoutes } from './routes/attemptRoutes';
 import { classroomRoutes, teacherClassroomRoutes } from './routes/classroomRoutes';
 
 export const app = express();
-// Vercel terminates HTTPS in front of the Node function.
-if (process.env.NODE_ENV === 'production') app.set('trust proxy', 1);
+// Vercel puts one proxy in front of the Node function. On the VPS the host nginx (HTTPS) and the
+// frontend container's nginx are two hops, so TRUST_PROXY_HOPS=2 there; rate limits then see each
+// client's own address instead of the proxy's.
+const proxyHops = Number(process.env.TRUST_PROXY_HOPS ?? 1);
+if (process.env.NODE_ENV === 'production') app.set('trust proxy', Number.isInteger(proxyHops) && proxyHops >= 1 && proxyHops <= 5 ? proxyHops : 1);
 
 // Configure helmet with COOP allowing popups for Google Sign-In
 app.use(

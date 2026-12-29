@@ -1,0 +1,30 @@
+name: VPS HTTPS
+
+# Gives the app its own HTTPS name on the VPS. Run by hand once the domain points at the server.
+on:
+  workflow_dispatch:
+    inputs:
+      domain:
+        description: Domain for the app, already pointing at the VPS (for example sun.example.vn)
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  https:
+    environment: production
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Add the nginx site and certificate
+        env:
+          DEPLOY_HOST: ${{ secrets.DEPLOY_HOST }}
+          DEPLOY_USER: ${{ secrets.DEPLOY_USER }}
+          DEPLOY_PASSWORD: ${{ secrets.DEPLOY_PASSWORD }}
+          DEPLOY_PATH: ${{ vars.DEPLOY_PATH }}
+          DOMAIN: ${{ inputs.domain }}
+        run: |
+          sudo apt-get update -qq && sudo apt-get install --yes -qq sshpass >/dev/null
+          SSHPASS="$DEPLOY_PASSWORD" sshpass -e ssh -o StrictHostKeyChecking=accept-new -o PreferredAuthentications=password -o PubkeyAuthentication=no \
+            "$DEPLOY_USER@$DEPLOY_HOST" "f=\$(mktemp) && cat > \"\$f\" && bash \"\$f\" $(printf '%q' "$DOMAIN") $(printf '%q' "$DEPLOY_PATH"); s=\$?; rm -f \"\$f\"; exit \$s" < scripts/deploy/vps-https.sh

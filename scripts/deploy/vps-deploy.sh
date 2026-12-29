@@ -1,8 +1,10 @@
 #!/usr/bin/env bash
-# Runs on the VPS, sent over SSH by the deploy job: bash -s -- <checkout path> < this file.
+# Runs on the VPS. The deploy job copies it to a temporary file there and runs: bash <file> <checkout path>.
 # Touches only this app's checkout, its Compose project and the backup folder.
 # Never prints secret values: the job log of a public repository is public.
 set -euo pipefail
+# Commands such as docker compose exec read stdin; give them nothing so they cannot swallow input.
+exec </dev/null
 app_dir=$1
 repo=https://github.com/TroyLaTui/vibe-coding-lab.git
 backups=/opt/vibe-coding-lab-backups
