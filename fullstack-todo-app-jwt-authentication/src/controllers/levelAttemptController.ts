@@ -1,5 +1,6 @@
 import { NextFunction, Request, Response } from 'express';
 import { z } from 'zod';
+import { startSchema } from '../validators/assignmentValidators';
 import { LevelAttemptError, LevelAttemptService } from '../services/levelAttemptService';
 
 const service = new LevelAttemptService();
@@ -17,7 +18,7 @@ const handle = (fn: (req: Request) => Promise<unknown>) => async (req: Request, 
   }
 };
 
-export const startLevelAttempt = handle(req => service.start(req.user!.id, param(req.params.id)));
+export const startLevelAttempt = handle(req => service.start(req.user!.id, param(req.params.id), startSchema.parse(req.body ?? {})));
 export const getLevelAttempt = handle(req => service.get(req.user!.id, param(req.params.attemptId)));
 export const getCompletedLevelAttempts = handle(req => service.completedHistory(req.user!.id, param(req.params.tenseId)));
 export const saveLevelAnswer = handle(req => {

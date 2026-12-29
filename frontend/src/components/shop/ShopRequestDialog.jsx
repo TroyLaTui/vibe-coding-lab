@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CURRENCY } from "../../config/currency";
 import Button from "../ui/Button";
 import { formatNumber } from "./shopModel";
 import { buttonClass, ShopDialog, ShopError } from "./ShopUi";
@@ -15,11 +16,11 @@ export default function ShopRequestDialog({ item, coins, busy, error, onClose, o
       <p className="break-words font-bold">{item.title}</p>
       {reviewing ? <>
         <dl className="space-y-2 rounded-xl bg-surface-muted p-3 text-sm">
-          <div className="flex flex-wrap justify-between gap-2"><dt>Số Đô la Đạt sẽ trừ</dt><dd className="font-bold">{formatNumber(item.priceCoins)}</dd></div>
+          <div className="flex flex-wrap justify-between gap-2"><dt>Số {CURRENCY} sẽ trừ</dt><dd className="font-bold">{formatNumber(item.priceCoins)}</dd></div>
           <div className="flex flex-wrap justify-between gap-2"><dt>Số dư sau khi gửi</dt><dd className="font-bold">{formatNumber(coins - item.priceCoins)}</dd></div>
         </dl>
-        <p className="text-sm text-muted">Yêu cầu sẽ chờ phụ huynh duyệt. Bạn có thể hủy khi yêu cầu còn chờ duyệt.</p>
-      </> : <p className="text-sm text-muted">Giá quà là {formatNumber(item.priceCoins)} Đô la Đạt.</p>}
+        <p className="text-sm text-muted">Yêu cầu sẽ chờ phụ huynh duyệt. Em có thể hủy khi yêu cầu còn chờ duyệt.</p>
+      </> : <p className="text-sm text-muted">Giá quà là {formatNumber(item.priceCoins)} {CURRENCY}.</p>}
       <ShopError error={error} variant="dialog" />
       <div className="flex flex-wrap justify-end gap-2">
         <Button type="button" variant="secondary" className={buttonClass} disabled={busy} onClick={onClose}>Đóng</Button>

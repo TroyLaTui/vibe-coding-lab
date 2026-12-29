@@ -1,0 +1,33 @@
+{
+  "policy": {
+    "coinsPer1000Vnd": 2,
+    "tiers": [
+      { "tier": "WEEK", "minVnd": 10000, "maxVnd": 35000, "maxPerPeriod": 1 },
+      { "tier": "MONTH", "minVnd": 50000, "maxVnd": 199000, "maxPerPeriod": 1 },
+      { "tier": "QUARTER", "minVnd": 200000, "maxVnd": 499000, "maxPerPeriod": 1 },
+      { "tier": "YEAR", "minVnd": 500000, "maxVnd": 1500000, "maxPerPeriod": 1 }
+    ]
+  },
+  "items": [
+    { "key": "football-stickers", "tier": "WEEK", "title": "Bộ sticker bóng đá", "emoji": "⚽", "priceVnd": 10000, "description": "Một vỉ sticker bóng, áo đấu và cúp để trang trí sổ học." },
+    { "key": "gel-pens", "tier": "WEEK", "title": "Bộ bút gel nhiều màu", "emoji": "🖊️", "priceVnd": 25000, "description": "Bút gel các màu để ghi từ vựng và trang trí vở." },
+    { "key": "yoyo", "tier": "WEEK", "title": "Yo-yo dây cuốn", "emoji": "🪀", "priceVnd": 35000, "description": "Yo-yo kèm dây để tập những động tác đầu tiên." },
+    { "key": "puzzle-cube", "tier": "WEEK", "title": "Khối xoay 3×3", "emoji": "🧩", "priceVnd": 35000, "description": "Khối xoay sáu màu, vừa tay để luyện giải từng mặt." },
+    { "key": "manga", "tier": "WEEK", "title": "Truyện tranh tự chọn", "emoji": "📚", "priceVnd": 35000, "description": "Em chọn một tập Conan, Doraemon hoặc bộ em đang đọc." },
+    { "key": "milk-tea", "tier": "WEEK", "title": "Một ly trà sữa", "emoji": "🥤", "priceVnd": 35000, "description": "Một ly cỡ nhỏ, vị em thích." },
+
+    { "key": "uno", "tier": "MONTH", "title": "Bộ bài UNO", "emoji": "🃏", "priceVnd": 60000, "description": "Trò chơi thẻ bài cho cả nhà hoặc nhóm bạn." },
+    { "key": "markers", "tier": "MONTH", "title": "Bộ bút marker vẽ tranh", "emoji": "🎨", "priceVnd": 90000, "description": "Bút marker hai đầu để vẽ nhân vật và tô màu." },
+    { "key": "cinema", "tier": "MONTH", "title": "Vé xem phim 2D", "emoji": "🎬", "priceVnd": 100000, "description": "Một vé phim đúng độ tuổi, đi cùng người lớn." },
+    { "key": "football", "tier": "MONTH", "title": "Bóng đá size 4", "emoji": "⚽", "priceVnd": 190000, "description": "Bóng để chuyền và sút cùng bạn. Từ 13 tuổi có thể xin đổi sang size 5." },
+
+    { "key": "badminton-racket", "tier": "QUARTER", "title": "Vợt cầu lông học sinh", "emoji": "🏸", "priceVnd": 300000, "description": "Vợt nhẹ cho người mới chơi, dùng ở trường hoặc công viên." },
+    { "key": "headphones", "tier": "QUARTER", "title": "Tai nghe chụp tai", "emoji": "🎧", "priceVnd": 350000, "description": "Tai nghe để luyện nghe tiếng Anh và nghe nhạc." },
+    { "key": "lego-creator", "tier": "QUARTER", "title": "LEGO Creator xe đua địa hình", "emoji": "🧱", "priceVnd": 370000, "description": "Bộ lắp ráp ba kiểu trong một hộp." },
+
+    { "key": "lego-speed", "tier": "YEAR", "title": "LEGO Speed Champions siêu xe", "emoji": "🏎️", "priceVnd": 560000, "description": "Mô hình siêu xe để lắp và trưng bày." },
+    { "key": "smart-band", "tier": "YEAR", "title": "Vòng tay thông minh Xiaomi", "emoji": "⌚", "priceVnd": 680000, "description": "Đếm bước chân, xem giờ và theo dõi vận động." },
+    { "key": "calculator", "tier": "YEAR", "title": "Máy tính Casio fx-580VN X", "emoji": "🧮", "priceVnd": 890000, "description": "Máy tính khoa học dùng cho cấp hai và cấp ba." },
+    { "key": "guitar", "tier": "YEAR", "title": "Đàn guitar cho người mới", "emoji": "🎸", "priceVnd": 1200000, "description": "Đàn guitar acoustic để tập những bài đầu tiên." }
+  ]
+}

@@ -73,7 +73,7 @@ describe('Level 2 draft compatibility in a disposable database', () => {
           .send({ questionId: q.id, answer: ` ${answer} ` }).expect(200);
       }
       const saved = await service.get(userId, started.id);
-      expect(saved.questions.every(q => !('review' in q) && Object.keys(q.payload).join() === 'sentence')).toBe(true);
+      expect(saved.questions.every(q => q.confirmed && 'review' in q && Object.keys(q.payload).join() === 'sentence')).toBe(true);
       if (run === 2) {
         const q = snapshots[0];
         await prisma.question.update({ where: { id: q.questionId }, data: {

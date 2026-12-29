@@ -94,5 +94,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes sshpass
-          remote_command=$(printf 'cd %q && git pull --ff-only origin master && docker compose up -d --build' "$DEPLOY_PATH")
+          # The backend applies migrations when it starts. Wait for the Shop tables, then open the
+          # Shop once from the catalogue; the SQL does nothing when the Shop is already configured.
+          remote_command=$(printf '%s' \
+            "cd $(printf '%q' "$DEPLOY_PATH") && git pull --ff-only origin master && docker compose up -d --build" \
+            " && for i in \$(seq 1 36); do docker compose exec -T db psql -U postgres -d todo_app -Atc \"select to_regclass('public.shop_settings') is not null\" | grep -qx t && break; sleep 5; done" \
+            " && docker compose exec -T db psql -v ON_ERROR_STOP=1 -U postgres -d todo_app < scripts/admin/shop-catalog.sql")
           SSHPASS="$DEPLOY_PASSWORD" sshpass -e ssh -o StrictHostKeyChecking=accept-new -o PreferredAuthentications=password -o PubkeyAuthentication=no "$DEPLOY_USER@$DEPLOY_HOST" "$remote_command"

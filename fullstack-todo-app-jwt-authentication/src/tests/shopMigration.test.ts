@@ -7,6 +7,7 @@ import { PrismaClient } from '@prisma/client';
 import { prisma } from '../config/prisma';
 
 const migration = '20261130000000_shop_redemptions';
+const laterMigration = '20261230000000_exam_room_assignments';
 const source = resolve(__dirname, '../../prisma');
 let localUrl: URL;
 
@@ -30,7 +31,7 @@ test.each(['fresh', 'upgrade'] as const)('applies migration 13 on a %s guarded s
   const workspace = mkdtempSync(join(tmpdir(), 'shop-prisma-'));
   const client = new PrismaClient({ datasources: { db: { url: url.toString() } } });
   const migrations = (excludeNew: boolean) => cpSync(join(source, 'migrations'), join(workspace, 'migrations'), {
-    recursive: true, filter: file => !excludeNew || !file.endsWith(migration),
+    recursive: true, filter: file => !file.endsWith(laterMigration) && (!excludeNew || !file.endsWith(migration)),
   });
   const migrate = () => execFileSync(process.execPath, [
     require.resolve('prisma'), 'migrate', 'deploy', '--schema', join(workspace, 'schema.prisma'),
@@ -48,7 +49,9 @@ test.each(['fresh', 'upgrade'] as const)('applies migration 13 on a %s guarded s
     if (mode === 'upgrade') {
       migrate();
       expect(await appliedMigrations()).toBe(12);
-      const user = await client.user.create({ data: { email: 'migration-shop@example.test', coinBalance: 37 } });
+      const user = { id: randomUUID() };
+      // Raw SQL: at this point the schema is older than the generated client.
+      await client.$executeRaw`INSERT INTO users (id, email, coin_balance, updated_at) VALUES (${user.id}, 'migration-shop@example.test', 37, now())`;
       await client.coinTransaction.create({ data: {
         userId: user.id, amount: 37, reason: 'Legacy fixture', rewardKey: 'TEST:PRE_SHOP',
       } });

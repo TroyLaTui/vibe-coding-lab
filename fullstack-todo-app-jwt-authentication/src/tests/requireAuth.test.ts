@@ -39,4 +39,16 @@ describe('requireAuth', () => {
     expect(req.user).toEqual({ id: 'u1', email: 'test@example.com', role: Role.STUDENT });
     expect(next).toHaveBeenCalled();
   });
+
+  it.each(['HS384', 'HS512'] as const)('rejects a token signed with %s even with the right secret', (algorithm) => {
+    const token = jwt.sign({ sub: 'u1', email: 'test@example.com', role: Role.ADMIN }, 'test-secret', { algorithm });
+    const req = { cookies: { token } } as any;
+    const res = { status: jest.fn().mockReturnThis(), json: jest.fn() } as any;
+    const next = jest.fn();
+
+    requireAuth(req, res, next);
+
+    expect(res.status).toHaveBeenCalledWith(401);
+    expect(next).not.toHaveBeenCalled();
+  });
 });

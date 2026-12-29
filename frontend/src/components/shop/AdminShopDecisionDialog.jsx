@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CURRENCY } from "../../config/currency";
 import { QuestionField as Field } from "../teacher/teacherUi";
 import Button from "../ui/Button";
 import { decisionLabels, formatNumber } from "./shopModel";
@@ -15,7 +16,7 @@ export default function AdminShopDecisionDialog({ order, decision, busy, error, 
     }}>
       <p className="break-words text-sm text-muted"><strong>{order.itemSnapshot.title}</strong> · {order.learnerName}</p>
       {rejecting && <>
-        <p className="text-sm text-muted">Từ chối sẽ hoàn {formatNumber(order.coinsSpent)} Đô la Đạt cho học sinh.</p>
+        <p className="text-sm text-muted">Từ chối sẽ hoàn {formatNumber(order.coinsSpent)} {CURRENCY} cho học sinh.</p>
         <Field as="textarea" label="Lý do từ chối" value={reason} maxLength={240} rows={3} required
           onChange={event => setReason(event.target.value)} error={error?.errors?.reason?.[0]} />
       </>}

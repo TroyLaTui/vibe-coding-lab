@@ -8,11 +8,15 @@ import Reveal from "../components/ui/Reveal";
 import { useAuth } from "../hooks/useAuth";
 import { getErrorMessage } from "../services/api";
 import { fetchJourney } from "../services/bossService";
-import { fetchCompletedLevelAttempts } from "../services/levelService";
+import { fetchCompletedLevelAttempts, startLevelAttempt } from "../services/levelService";
 import BossJourneyNode from "../components/boss/BossJourneyNode";
 import AcademyIcon from "../components/ui/AcademyIcon";
 import LessonIllustration from "../components/home/LessonIllustration";
 import LevelRewardNote from "../components/home/LevelRewardNote";
+import { RestartDialog } from "../components/exam/PracticeRoom";
+import StatePanel from "../components/ui/StatePanel";
+import { enterFullscreen } from "../services/fullscreen";
+import { CURRENCY } from "../config/currency";
 import { lessonLabels, nextJourneyNode } from "../components/home/journeyPresentation";
 
 /* The server orders LEVEL and BOSS nodes and supplies every unlock state. */
@@ -42,7 +46,9 @@ export default function LevelSelectPage() {
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
   const [retryKey, setRetryKey] = useState(0);
-  const [completedAttempts, setCompletedAttempts] = useState([]);
+  const [history, setHistory] = useState({ items: [], status: "loading" });
+  const [restarting, setRestarting] = useState(null);
+  const completedAttempts = history.items;
 
   useEffect(() => {
     if (!tenseId) return undefined;
@@ -50,14 +56,14 @@ export default function LevelSelectPage() {
     setLoading(true);
     setError("");
     setJourney(null);
-    setCompletedAttempts([]);
+    setHistory({ items: [], status: "loading" });
     fetchJourney(tenseId)
       .then((res) => mounted && setJourney(res))
-      .catch((err) => mounted && setError(getErrorMessage(err)))
+      .catch((err) => mounted && setError(err?.status === 404 ? "missing" : getErrorMessage(err)))
       .finally(() => mounted && setLoading(false));
     fetchCompletedLevelAttempts(tenseId)
-      .then((res) => mounted && setCompletedAttempts(Array.isArray(res) ? res : []))
-      .catch(() => { /* Journey remains usable when history is unavailable. */ });
+      .then((res) => mounted && setHistory({ items: Array.isArray(res) ? res : [], status: "ready" }))
+      .catch(() => mounted && setHistory({ items: [], status: "error" }));
     return () => {
       mounted = false;
     };
@@ -95,9 +101,11 @@ export default function LevelSelectPage() {
           <img className="journey-coach" src="/images/academy-captain-coach.png" width="1024" height="1536" alt="" aria-hidden="true" />
         </section>
 
-        {error && <div role="alert" className="journey-message journey-message--error"><p>{error}</p><Button variant="secondary" size="sm" onClick={() => setRetryKey((key) => key + 1)}>Thử lại</Button></div>}
-        {loading && <p className="journey-message" role="status">Đang tải danh sách level...</p>}
-        {!loading && !error && nodes.length === 0 && <Card className="p-8 text-center"><p className="text-muted">Chương này chưa có level nào.</p><Button variant="secondary" className="mt-5" onClick={() => navigate("/tenses")}>← Chọn thì khác</Button></Card>}
+        {error && <div className="mt-6">{error === "missing"
+          ? <StatePanel kind="error" title="Không tìm thấy bài học này" action={<Button type="button" onClick={() => navigate("/tenses")}>Về danh sách thì</Button>}>Đường dẫn có thể chưa đúng hoặc bài đã được đổi.</StatePanel>
+          : <StatePanel kind="error" title="Chưa tải được lộ trình" onRetry={() => setRetryKey((key) => key + 1)}>{error}</StatePanel>}</div>}
+        {loading && <p className="journey-message" role="status">Đang tải các bài học…</p>}
+        {!loading && !error && nodes.length === 0 && <Card className="p-8 text-center"><p className="text-muted">Thì này chưa có bài học nào.</p><Button variant="secondary" className="mt-5" onClick={() => navigate("/tenses")}>← Chọn thì khác</Button></Card>}
 
         {!loading && !error && nodes.length > 0 && <>
           <div className="journey-section-heading"><h2>Các bài luyện tập</h2><span>Theo thứ tự từ Level đến Boss</span></div>
@@ -106,6 +114,8 @@ export default function LevelSelectPage() {
               if (level.type === "BOSS") return <BossJourneyNode key={level.id} boss={level} isNext={nextNode?.id === level.id} />;
               const state = !level.unlocked ? "locked" : level.passed ? "completed" : nextNode?.id === level.id ? "next" : "available";
               const perfectAttempt = completedAttempts.find((attempt) => attempt.levelId === level.id && attempt.score === 100);
+              const done = completedAttempts.filter((attempt) => attempt.levelId === level.id);
+              const active = level.unlocked ? level.activeAttempt : null;
               const previous = nodes[i - 1];
               const lockedMessage = previous?.type === "BOSS" ? "Vượt Boss " + previous.name + " để mở khóa" : level.order > 1 ? "Vượt Level " + (level.order - 1) + " để mở khóa" : "Bài học chưa mở khóa";
               return (
@@ -113,7 +123,7 @@ export default function LevelSelectPage() {
                   <Card className={"journey-level journey-level--" + state} data-level-state={state}>
                     <div className="journey-level__top">
                       <span className="journey-level__number">Level <strong>{level.order}</strong></span>
-                      <span className={"journey-state journey-state--" + state}><AcademyIcon name={state === "completed" ? "check" : state === "locked" ? "lock" : "flag"} />{state === "completed" ? "Đã hoàn thành" : state === "next" ? "Bài tiếp theo" : state === "locked" ? "Chưa mở" : "Đã mở"}</span>
+                      <span className={"journey-state journey-state--" + state}><AcademyIcon name={state === "completed" ? "check" : state === "locked" ? "lock" : "flag"} />{active ? `Đang làm · ${active.done}/${active.total}` : state === "completed" ? "Đã hoàn thành" : state === "next" ? "Bài tiếp theo" : state === "locked" ? "Chưa mở" : "Đã mở"}</span>
                     </div>
                     <div className="journey-level__lesson">
                       <LessonIllustration order={level.order} />
@@ -125,30 +135,34 @@ export default function LevelSelectPage() {
                       <span>{level.starsEarned}/3 sao</span>
                     </div>
                     <div className="journey-level__action">
-                      {level.unlocked ? <Button variant={state === "next" ? "primary" : "secondary"} className="w-full" onClick={() => navigate(`/play/${level.id}`, { state: { tenseId } })}>{level.passed ? "Luyện lại" : "Bắt đầu"}<AcademyIcon name="arrow" /></Button>
+                      {level.unlocked ? <Button variant={state === "next" || active ? "primary" : "secondary"} className="w-full" onClick={() => { void enterFullscreen(); navigate(`/play/${level.id}`, { state: { tenseId } }); }}>{active ? "Làm tiếp" : level.passed ? "Luyện lại" : "Bắt đầu"}<AcademyIcon name="arrow" /></Button>
                         : <p className="journey-level__locked"><AcademyIcon name="lock" />{lockedMessage}</p>}
                     </div>
+                    {active && <button type="button" className="quiz-text-button" onClick={() => setRestarting(level)}>Làm lại từ đầu</button>}
                     <LevelRewardNote attemptId={perfectAttempt?.id} />
-                    {completedAttempts.some((attempt) => attempt.levelId === level.id) && (
+                    {level.unlocked && (done.length ? (
                       <details className="journey-history">
-                        <summary>Xem bài đã làm</summary>
+                        <summary>Bài đã làm ({done.length})</summary>
                         <div className="mt-3 flex flex-col gap-2">
-                          {completedAttempts.filter((attempt) => attempt.levelId === level.id).slice(0, 5).map((attempt) => (
+                          {done.slice(0, 5).map((attempt) => (
                             <button key={attempt.id} type="button" onClick={() => navigate(`/play/${level.id}/review/${attempt.id}`, { state: { tenseId } })} className="journey-history__attempt">
                               {new Date(attempt.completedAt).toLocaleDateString("vi-VN")} · {attempt.score} điểm
                             </button>
                           ))}
                         </div>
                       </details>
-                    )}
+                    ) : history.status !== "loading" && <p className="journey-history journey-history--none">
+                      {history.status === "error" ? "Chưa tải được lịch sử làm bài." : active ? "Chưa nộp lượt nào. Lượt đang làm chưa tính vào lịch sử." : "Chưa có bài đã nộp."}</p>)}
                   </Card>
                 </Reveal>
               );
             })}
           </div>
-          <p className="journey-reward-rule"><AcademyIcon name="coin" /><span><strong>Coin chinh phục</strong> dành cho lần perfect đầu tiên đủ điều kiện. Luyện lại không tự cộng thêm Coin; xem kết quả đã làm để biết phần thưởng đã nhận.</span></p>
+          <p className="journey-reward-rule"><AcademyIcon name="coin" /><span><strong>{CURRENCY}</strong> dành cho lần đầu đạt điểm tuyệt đối. Luyện lại không cộng thêm.</span></p>
         </>}
       </div>
+      {restarting && <RestartDialog done={restarting.activeAttempt.done} total={restarting.activeAttempt.total} onClose={() => setRestarting(null)}
+        onConfirm={async () => { void enterFullscreen(); await startLevelAttempt(restarting.id, true); navigate(`/play/${restarting.id}`, { state: { tenseId } }); }} />}
     </PageShell>
   );
 }

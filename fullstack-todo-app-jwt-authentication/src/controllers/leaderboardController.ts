@@ -15,10 +15,8 @@ export class LeaderboardController {
 
       res.setHeader('Cache-Control', 'private, no-store');
       const filter = leaderboardFilters.parse(req.query);
-      const players = 'period' in filter
-        ? await this.leaderboardService.getPeriodLeaderboard(userId, filter.period, filter.metric)
-        : await this.leaderboardService.getLeaderboard(userId);
-      return res.status(200).json({ players });
+      const players = await this.leaderboardService.getPeriodLeaderboard(userId, filter.period, filter.metric);
+      return res.status(200).json({ ...filter, players });
     } catch (error) {
       if (error instanceof ZodError) {
         return res.status(400).json({ message: 'Dữ liệu không hợp lệ.', errors: error.flatten().fieldErrors });

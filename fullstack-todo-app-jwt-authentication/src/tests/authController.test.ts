@@ -2,6 +2,7 @@ process.env.JWT_SECRET = 'test-secret';
 process.env.GOOGLE_CLIENT_ID = 'google-client-id';
 
 import { AuthController } from '../controllers/authController';
+import { unauthorized } from '../errors/httpError';
 import { Role } from '@prisma/client';
 
 describe('AuthController', () => {
@@ -92,7 +93,7 @@ describe('AuthController', () => {
 
   it('returns 401 for Google auth failures without leaking provider details', async () => {
     const authService = {
-      loginWithGoogle: jest.fn().mockRejectedValue(Object.assign(new Error('Google authentication failed.'), { status: 401 })),
+      loginWithGoogle: jest.fn().mockRejectedValue(unauthorized('Google email is not verified.', 'GOOGLE_AUTH_FAILED')),
     };
     const controller = new AuthController(authService as any);
     const req = { body: { idToken: 'bad-google-token' } } as any;

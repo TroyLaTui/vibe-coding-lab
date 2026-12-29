@@ -8,7 +8,13 @@ import LevelSelectPage from "../pages/LevelSelectPage";
 import LoginPage from "../pages/LoginPage";
 import NotFoundPage from "../pages/NotFoundPage";
 import PlayLevelPage from "../pages/PlayLevelPage";
-import LevelAttemptReviewPage from "../pages/LevelAttemptReviewPage";
+import AttemptReviewPage from "../pages/AttemptReviewPage";
+import AssignmentsPage from "../pages/AssignmentsPage";
+import AssignmentPage from "../pages/AssignmentPage";
+import TeacherAssignmentsPage from "../pages/teacher/TeacherAssignmentsPage";
+import TeacherAssignmentEditPage from "../pages/teacher/TeacherAssignmentEditPage";
+import TeacherAssignmentResultsPage from "../pages/teacher/TeacherAssignmentResultsPage";
+import TeacherClassesPage from "../pages/teacher/TeacherClassesPage";
 import ProfilePage from "../pages/ProfilePage";
 import RegisterPage from "../pages/RegisterPage";
 import ShopPage from "../pages/ShopPage";
@@ -26,9 +32,6 @@ import TeacherQuestionReviewPage from "../pages/teacher/TeacherQuestionReviewPag
 
 /* ============================================================
    App — composition root: guards + route table.
-   Khác App.jsx gốc:
-   - guards đọc auth từ Context (không còn prop drilling)
-   - THÊM route /todos (TodoPage gốc tồn tại nhưng chưa được wire)
    ============================================================ */
 
 function ProtectedRoute({ children }) {
@@ -88,8 +91,10 @@ export default function App() {
         <Route path="/tenses" element={<TenseSelectPage />} />
         <Route path="/tenses/:tenseId/levels" element={<LevelSelectPage />} />
         <Route path="/levels" element={<Navigate to="/tenses" replace />} />
-        <Route path="/play/:levelId" element={<PlayLevelPage />} />
-        <Route path="/play/:levelId/review/:attemptId" element={<LevelAttemptReviewPage />} />
+        <Route path="/play/:ownerId/review/:attemptId" element={<AttemptReviewPage kind="level" />} />
+        <Route path="/bosses/:ownerId/review/:attemptId" element={<AttemptReviewPage kind="boss" />} />
+        <Route path="/assignments/:ownerId/review/:attemptId" element={<AttemptReviewPage kind="assignment" />} />
+        <Route path="/assignments" element={<AssignmentsPage />} />
         <Route path="/todos" element={<TodoPage />} />
         <Route path="/leaderboard" element={<LeaderboardPage />} />
         <Route path="/profile" element={<ProfilePage />} />
@@ -103,13 +108,22 @@ export default function App() {
         </Route>
         <Route element={<QuestionAccess only="TEACHER" />}>
           <Route path="/teacher/questions/new" element={<TeacherQuestionEditPage />} />
+          <Route path="/teacher/classes" element={<TeacherClassesPage />} />
+          <Route path="/teacher/assignments" element={<TeacherAssignmentsPage />} />
+          <Route path="/teacher/assignments/new" element={<TeacherAssignmentEditPage />} />
+          <Route path="/teacher/assignments/:id" element={<TeacherAssignmentEditPage />} />
+          <Route path="/teacher/assignments/:id/results" element={<TeacherAssignmentResultsPage />} />
         </Route>
         <Route element={<QuestionAccess only="ADMIN" />}>
           <Route path="/teacher/questions/review" element={<TeacherQuestionReviewPage />} />
         </Route>
       </Route>
 
+      {/* Exams run without the menu, so nothing competes with the questions. */}
+      <Route path="/assignments/:id" element={<ProtectedRoute><AssignmentPage /></ProtectedRoute>} />
       <Route path="/bosses/:bossId" element={<ProtectedRoute><BossBattlePage /></ProtectedRoute>} />
+      {/* Lessons run without the menu, like exams. */}
+      <Route path="/play/:levelId" element={<ProtectedRoute><PlayLevelPage /></ProtectedRoute>} />
 
       {/* Fallback */}
       <Route path="*" element={<NotFoundPage />} />

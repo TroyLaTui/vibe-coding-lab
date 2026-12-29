@@ -9,6 +9,7 @@
     "start": "node dist/server.js",
     "test": "jest --runInBand",
     "test:cov": "jest --coverage --runInBand",
+    "attempts:finalize": "node dist/finalizeExpiredAttempts.js",
     "seed": "ts-node prisma/seed.ts"
   },
   "prisma": {
@@ -24,6 +25,7 @@
     "cors": "^2.8.5",
     "dotenv": "^16.4.1",
     "express": "^4.21.2",
+    "express-rate-limit": "^8.7.6",
     "google-auth-library": "^9.0.0",
     "helmet": "^8.0.1",
     "jsonwebtoken": "^9.0.3",

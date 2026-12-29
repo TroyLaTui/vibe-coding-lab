@@ -158,7 +158,8 @@ describe('normal attempt lifecycle (migrated PostgreSQL)', () => {
     const firstWrong = (answerIndex(started.questions[0]) + 1) % 4;
     await service.saveAnswer(userId, started.id, started.questions[0].id, firstWrong);
     expect((await service.get(userId, started.id)).questions[0].answer).toBe(firstWrong);
-    expect((await service.get(userId, started.id)).questions[0]).not.toHaveProperty('review');
+    expect((await service.get(userId, started.id)).questions[0].review).toMatchObject({ isCorrect: false, explanation: 'Động từ đúng là right.' });
+    expect((await service.get(userId, started.id)).questions[1]).not.toHaveProperty('review');
     await expect(service.saveAnswer(userId, started.id, 'foreign', 1)).rejects.toMatchObject({ status: 400 });
     await prisma.question.update({ where: { id: started.questions[0].questionId }, data: { prompt: 'Edited after start', correctAnswer: 0, payload: { options: ['changed', 'bank', 'options', 'now'], explanation: 'Changed explanation' } } });
     expect((await service.get(userId, started.id)).questions[0].prompt).toBe(started.questions[0].prompt);
@@ -206,7 +207,7 @@ describe('normal attempt lifecycle (migrated PostgreSQL)', () => {
     }) } } });
     const active = await service.get(userId, attempt.id);
     expect(active.result).toBeNull();
-    expect(active.questions.every(q => !('review' in q) && !('explanation' in q.payload))).toBe(true);
+    expect(active.questions.every(q => 'review' in q === q.confirmed && !('explanation' in q.payload))).toBe(true);
     await expect(service.get(otherId, attempt.id)).rejects.toMatchObject({ status: 404 });
     await prisma.levelAttempt.update({ where: { id: attempt.id }, data: { status: 'COMPLETED', completedAt: new Date(), score: 40, stars: 0, coinAwarded: 0 } });
     const completed = await service.get(userId, attempt.id);

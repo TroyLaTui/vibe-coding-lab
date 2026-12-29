@@ -97,10 +97,9 @@
 .academy-input--password { padding-right: 56px; }
 .academy-input:focus-visible, .quiz-fill:focus-visible { outline: 3px solid var(--color-focus); outline-offset: 3px; }
 .academy-content { overflow-wrap: anywhere; }
-.academy-content a:not(.boss-journey__cta) { min-height: 44px; display: inline-flex; align-items: center; }
+:where(.academy-content a:not(.boss-journey__cta)) { min-height: 44px; display: inline-flex; align-items: center; }
 .academy-content summary { min-height: 44px; align-content: center; }
 .arena-bg { position: fixed; inset: 0; z-index: -2; background: var(--color-canvas); }
-.arena-glow, .arena-noise { display: none; }
 
 /* No moving decoration while a learner reads or chooses an answer. */
 .reveal { opacity: 1; }
@@ -111,20 +110,13 @@
 .quiz-question { min-width: 0; font-size: 16px; line-height: 1.6; overflow-wrap: anywhere; }
 .quiz-prompt { font-size: clamp(1.125rem, 2vw, 1.375rem); line-height: 1.5; font-weight: 700; }
 .quiz-instructions { margin-top: 12px; color: var(--color-muted); font-size: 14px; line-height: 1.6; }
-.quiz-rule { margin-top: 12px; padding: 12px 16px; border-left: 3px solid var(--color-line); border-radius: 8px; background: var(--color-canvas); font-size: 14px; line-height: 1.6; color: var(--color-ink); }
 .quiz-passage { margin-top: 16px; padding: 16px; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface); color: var(--color-ink); font-size: 18px; line-height: 1.65; font-style: normal; text-align: left; max-width: 70ch; }
 .quiz-option { min-height: 48px; min-width: 0; border: 1px solid var(--color-line); border-radius: 12px; background: var(--color-surface); color: var(--color-ink); }
 .quiz-option:hover:not(:disabled) { border-color: var(--color-selected); background: var(--color-selected-soft); }
 .quiz-option--selected { border: 2px solid var(--color-selected); background: var(--color-selected-soft); color: var(--color-selected); }
 .quiz-option:disabled { cursor: default; }
-.quiz-option[data-answer-result="correct"] { border-color: var(--color-success); background: var(--color-success-soft); color: var(--color-success); }
-.quiz-option[data-answer-result="incorrect"] { border-color: var(--color-error); background: var(--color-error-soft); color: var(--color-error); }
-.quiz-status { min-height: 48px; }
 .quiz-fill { min-height: 48px; font-size: 16px; }
 .quiz-fill:disabled { background: var(--color-selected-soft); border-color: var(--color-selected); color: var(--color-selected); }
-.quiz-matching { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; margin-top: 16px; }
-.quiz-matching button { padding: 10px 12px; font-size: 16px; }
-.quiz-matching [data-matching-left][aria-pressed="true"] { border-color: var(--color-selected); background: var(--color-selected-soft); color: var(--color-selected); }
 .quiz-cloze-passage { margin-top: 16px; font-size: 18px; line-height: 2.6; }
 .quiz-cloze-passage button { margin-block: 4px; }
 .quiz-tf-options { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
@@ -134,19 +126,10 @@
 .result-card { max-height: calc(100dvh - 32px); overflow-y: auto; overscroll-behavior: contain; }
 .result-score { font-size: 32px; font-weight: 800; color: var(--color-ink); line-height: 1.3; }
 .result-stars { display: flex; justify-content: center; gap: 8px; }
-.upcoming-tense { padding: 16px; background: var(--color-surface-muted); border-style: dashed; }
-.upcoming-tense h3 { margin-top: 8px; font-size: 16px; }
-.upcoming-tense [aria-hidden] { font-size: 20px; }
-.upcoming-tense > div:last-child { display: none; }
 .review-choice { flex-wrap: wrap; }
 .review-choice > span:last-child { flex-basis: 100%; text-align: left; flex-direction: row; gap: 12px; }
 .review-choice > span:last-child:empty { display: none; }
 
-@media (max-width: 639px) {
-  .quiz-matching { gap: 8px; }
-  .quiz-matching button { padding: 10px 8px; }
-  .quiz-matching [data-matching-left] > span:last-child { margin-top: 4px; }
-}
 @media (prefers-reduced-motion: reduce) {
   html { scroll-behavior: auto; }
   .academy-button:active:not(:disabled) { transform: none; }

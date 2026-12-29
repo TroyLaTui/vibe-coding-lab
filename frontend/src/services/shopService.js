@@ -1,4 +1,5 @@
 import { apiFetch, getErrorMessage } from "./api";
+import { CURRENCY } from "../config/currency";
 
 const student = "/api/shop";
 const admin = "/api/admin/shop";
@@ -30,7 +31,7 @@ export const decideShopRequest = (id, action, reason) => apiFetch(
 );
 
 const messages = {
-  SHOP_NOT_CONFIGURED: "Cửa hàng đang được chuẩn bị",
+  SHOP_NOT_CONFIGURED: "Cửa hàng chưa được bật. Quản trị viên cần thiết lập mức quà trước khi mở đổi quà.",
   SHOP_ACCOUNT_NOT_FOUND: "Tài khoản không còn hoạt động. Hãy đăng nhập lại.",
   SHOP_FORBIDDEN: "Bạn không có quyền dùng Cửa hàng.",
   SHOP_REQUEST_NOT_FOUND: "Không tìm thấy yêu cầu đổi quà.",
@@ -38,12 +39,12 @@ const messages = {
   SHOP_ITEM_INACTIVE: "Quà này hiện không nhận yêu cầu.",
   SHOP_OFFER_CHANGED: "Thông tin quà đã đổi. Hãy tải lại và kiểm tra trước khi xác nhận.",
   SHOP_REQUEST_ID_REUSED: "Yêu cầu này đã được ghi nhận với thông tin khác. Hãy mở lịch sử để kiểm tra.",
-  SHOP_LIMIT_REACHED: "Bạn đã dùng hết hạn mức của kỳ này.",
-  SHOP_INSUFFICIENT_COINS: "Bạn chưa đủ Đô la Đạt để gửi yêu cầu.",
+  SHOP_LIMIT_REACHED: "Em đã dùng hết hạn mức của kỳ này.",
+  SHOP_INSUFFICIENT_COINS: `Em chưa đủ ${CURRENCY} để gửi yêu cầu.`,
   SHOP_STATUS_CONFLICT: "Trạng thái yêu cầu đã thay đổi. Hãy kiểm tra lại.",
   SHOP_ICON_REQUIRED: "Hãy chọn một emoji hoặc một biểu tượng.",
   SHOP_PRICE_INVALID: "Hãy nhập giá bằng số nguyên dương.",
-  SHOP_PRICE_LIMIT: "Giá Đô la Đạt vượt giới hạn.",
+  SHOP_PRICE_LIMIT: `Giá ${CURRENCY} vượt giới hạn.`,
   SHOP_OUTSIDE_TIER: "Giá VND nằm ngoài khoảng của mức quà đã chọn.",
   SHOP_TIERS_REQUIRED: "Cần cấu hình đủ bốn mức quà.",
   SHOP_TIER_INVALID: "Cấu hình khoảng giá hoặc hạn mức chưa hợp lệ.",

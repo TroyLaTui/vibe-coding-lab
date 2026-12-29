@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CURRENCY } from "../../config/currency";
 import AdminShopItemForm from "../../components/shop/AdminShopItemForm";
 import { AdminShopNav, buttonClass, GiftIcon, panelClass, ShopError, ShopHeading, ShopLoading } from "../../components/shop/ShopUi";
 import { formatNumber, tiers, tierLabels } from "../../components/shop/shopModel";
@@ -48,7 +49,7 @@ export default function AdminShopCatalogPage() {
           <option value="">Tất cả mức</option>
           {tiers.map(key => <option key={key} value={key}>{tierLabels[key]}</option>)}
         </Field>
-        <p className="text-sm text-muted">{formatNumber(catalog.data.policy.coinsPer1000Vnd)} Đô la Đạt / 1.000 VND</p>
+        <p className="text-sm text-muted">{formatNumber(catalog.data.policy.coinsPer1000Vnd)} {CURRENCY} / 1.000 VND</p>
       </div>
       {items.length ? <ul className="grid gap-4 md:grid-cols-2">
         {items.map(item => <li key={item.id} className={`${panelClass} flex flex-col gap-4`}>
@@ -57,7 +58,7 @@ export default function AdminShopCatalogPage() {
             <div className="min-w-0 flex-1">
               <p className="break-words text-xs font-semibold text-muted">{tierLabels[item.tier]} · {item.active ? "Đang bán" : "Ngừng bán"}</p>
               <h2 className="break-words text-lg font-bold text-ink">{item.title}</h2>
-              <p className="break-words text-sm font-semibold text-accent">{formatNumber(item.priceVnd)} VND · {formatNumber(item.priceCoins)} Đô la Đạt</p>
+              <p className="break-words text-sm font-semibold text-accent">{formatNumber(item.priceVnd)} VND · {formatNumber(item.priceCoins)} {CURRENCY}</p>
             </div>
           </div>
           <p className="flex-1 break-words text-sm text-muted">{item.description}</p>

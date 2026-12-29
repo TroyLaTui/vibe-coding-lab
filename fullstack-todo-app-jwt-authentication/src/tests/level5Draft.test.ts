@@ -4,7 +4,7 @@ import { reviewedBankReady, snapshotQuestion } from '../services/levelAttemptSer
 import { Question } from '@prisma/client';
 const rows = (): Question[] => loadLevel5Draft().questions.map((q, i) => ({
   ...q, id: q.code, levelId: 'draft', order: i + 1, createdAt: new Date(), updatedAt: new Date(),
-  status: null, createdById: null, reviewedById: null, archivedAt: null, reviewNote: null, version: 0, supersedesId: null,
+  status: null, createdById: null, reviewedById: null, archivedAt: null, reviewNote: null, version: 0, supersedesId: null, topic: null,
 }));
 
 describe('unapproved Level 5 draft structural checks (not linguistic proof)', () => {

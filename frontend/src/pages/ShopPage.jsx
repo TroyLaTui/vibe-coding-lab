@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { useOutletContext } from "react-router-dom";
+import { CURRENCY } from "../config/currency";
+import { useWallet } from "../hooks/useWallet";
 import Button from "../components/ui/Button";
 import ShopItemCard from "../components/shop/ShopItemCard";
 import ShopRedemptionHistory from "../components/shop/ShopRedemptionHistory";
 import ShopRequestDialog from "../components/shop/ShopRequestDialog";
 import ShopTierTabs from "../components/shop/ShopTierTabs";
 import { formatNumber, tierLabels } from "../components/shop/shopModel";
-import { buttonClass, panelClass, ShopDialog, ShopError, ShopLoading } from "../components/shop/ShopUi";
+import StatePanel from "../components/ui/StatePanel";
+import { buttonClass, ShopDialog, ShopError, ShopLoading } from "../components/shop/ShopUi";
 import { showcaseArt } from "../components/shop/shopShowcase";
 import "../components/shop/shopCatalog.css";
 import useShopAction from "../components/shop/useShopAction";
@@ -14,7 +16,8 @@ import useShopResource from "../components/shop/useShopResource";
 import { cancelShopRequest, getShopHistory, getShopItems, requestShopItem } from "../services/shopService";
 
 export default function ShopPage() {
-  const { onShopBalance } = useOutletContext();
+  const wallet = useWallet();
+  const { setBalance } = wallet;
   const [tier, setTier] = useState("WEEK");
   const [cursors, setCursors] = useState([]);
   const [selected, setSelected] = useState(null);
@@ -26,14 +29,14 @@ export default function ShopPage() {
   const before = cursors.at(-1);
   const loadHistory = useCallback(() => getShopHistory(before), [before]);
   const history = useShopResource(loadHistory);
-  const coins = catalog.data?.coins ?? null;
+  const coins = wallet.balance ?? catalog.data?.coins ?? null;
+  const unavailable = catalog.error?.code === "SHOP_NOT_CONFIGURED";
   const limit = catalog.data?.limits.find(entry => entry.tier === tier);
   const items = catalog.data?.items.filter(item => item.tier === tier) ?? [];
 
-  useEffect(() => {
-    if (coins !== null) onShopBalance(coins);
-  }, [coins, onShopBalance]);
-  useEffect(() => () => onShopBalance(null), [onShopBalance]);
+  // The catalogue reply carries a fresher balance than the one the menu loaded.
+  const catalogCoins = catalog.data?.coins;
+  useEffect(() => { setBalance(catalogCoins); }, [catalogCoins, setBalance]);
 
   function close() {
     action.setError(null);
@@ -42,7 +45,7 @@ export default function ShopPage() {
   }
 
   async function refreshAfterChange(nextCoins, message) {
-    onShopBalance(nextCoins);
+    setBalance(nextCoins);
     setNotice(message);
     close();
     if (before) setCursors([]);
@@ -68,7 +71,7 @@ export default function ShopPage() {
   function cancelRequest() {
     return action.run(async () => {
       const result = await cancelShopRequest(cancelling.id);
-      await refreshAfterChange(result.coins, "Đã hủy yêu cầu và hoàn Đô la Đạt.");
+      await refreshAfterChange(result.coins, `Đã hủy yêu cầu và hoàn ${CURRENCY}.`);
     }, error => {
       if (error.status === 409) void history.refresh();
     });
@@ -78,7 +81,9 @@ export default function ShopPage() {
     <header className="shop-catalog-hero">
       <div className="shop-catalog-intro">
         <h1>Cửa hàng</h1>
-        <p>Dùng Đô la Đạt để xin món quà em thích. Phụ huynh sẽ xem yêu cầu trước khi trao quà.</p>
+        <p>Dùng {CURRENCY} để xin món quà em thích. Phụ huynh sẽ xem yêu cầu trước khi trao quà.</p>
+        <p className="shop-balance" role="status">{wallet.balance !== null ? <>Em đang có <strong>{formatNumber(wallet.balance)} {CURRENCY}</strong></>
+          : wallet.status === "error" ? <>Chưa tải được số dư. <button type="button" className="quiz-text-button" onClick={wallet.refresh}>Thử lại</button></> : "Đang tải số dư…"}</p>
         <a href="#shop-history" className="shop-catalog-history">Xem lịch sử yêu cầu <span aria-hidden="true">↓</span></a>
       </div>
       <div className="shop-catalog-hero-art" aria-hidden="true">
@@ -88,7 +93,8 @@ export default function ShopPage() {
       </div>
     </header>
     <ShopTierTabs selected={tier} onSelect={setTier}>
-      <ShopError error={catalog.error} retry={catalog.refresh} />
+      {unavailable ? <StatePanel title="Cửa hàng chưa mở" onRetry={catalog.refresh} retryLabel="Kiểm tra lại">Quản trị viên chưa thiết lập các mức quà. {CURRENCY} của em vẫn được giữ và tiếp tục tích lũy.</StatePanel>
+        : <ShopError error={catalog.error} retry={catalog.refresh} />}
       {catalog.loading && <ShopLoading>Đang tải quà…</ShopLoading>}
       {limit && <>
         <div className="shop-catalog-section-heading">
@@ -97,8 +103,8 @@ export default function ShopPage() {
         </div>
         {items.length ? <div className="shop-catalog-grid">
           {items.map(item => <ShopItemCard key={item.id} item={item} coins={coins} remaining={limit.remaining}
-            disabled={action.busy || catalog.loading} onRequest={setSelected} />)}
-        </div> : <p className={`${panelClass} text-sm text-muted`}>Chưa có quà đang mở đổi ở mức {tierLabels[tier].toLowerCase()}.</p>}
+            disabled={action.busy || catalog.loading || coins === null} onRequest={setSelected} />)}
+        </div> : <StatePanel title={`Chưa có quà theo ${tierLabels[tier].toLowerCase()}`}>Xem mức khác, hoặc quay lại khi phụ huynh thêm quà mới.</StatePanel>}
       </>}
     </ShopTierTabs>
     {notice && <p role="status" className="rounded-xl bg-success-soft p-3 text-sm font-semibold text-success">{notice}</p>}
@@ -113,7 +119,7 @@ export default function ShopPage() {
       }} />}
     {cancelling && <ShopDialog title="Hủy yêu cầu đổi quà" busy={action.busy} onClose={close}>
       <div className="mt-4 space-y-4">
-        <p className="break-words text-sm text-muted">Hủy yêu cầu đổi <strong>{cancelling.itemSnapshot.title}</strong> sẽ hoàn {formatNumber(cancelling.coinsSpent)} Đô la Đạt.</p>
+        <p className="break-words text-sm text-muted">Hủy yêu cầu đổi <strong>{cancelling.itemSnapshot.title}</strong> sẽ hoàn {formatNumber(cancelling.coinsSpent)} {CURRENCY}.</p>
         <ShopError error={action.error} variant="dialog" />
         <div className="flex flex-wrap justify-end gap-2">
           <Button type="button" variant="secondary" className={buttonClass} disabled={action.busy} onClick={close}>Giữ yêu cầu</Button>

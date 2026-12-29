@@ -121,9 +121,9 @@
 - [x] **Phase 1** — Role-based Authorization (mục [5])
 - [x] **Phase 2** — Data Model, hoàn thành mức tối giản (mục [7])
 - [x] **Phase 3** — Core Quiz API (mục [8])
-- [ ] **Phase 4** — Streak (chưa bắt đầu)
-- [ ] **Phase 5** — Leaderboard/Shop (frontend có RankingPanel UI dạng mock)
-- [ ] **Phase 6** — Admin Panel & Polish (đã có nền `requireRole` + `/api/admin/test`)
+- [x] **Phase 4** — Outcomes Dashboard & Streak (mục log [2]–[4])
+- [x] **Phase 5** — Leaderboard (API thật) và Shop đổi quà (migration `shop_redemptions`, 2026-11-30)
+- [~] **Phase 6** — Admin & Polish: đã có duyệt câu hỏi (TEACHER/ADMIN), quản trị Shop; đang làm hardening (phiên 03)
 
 ## Nhật ký cập nhật (append-only — chỉ thêm [N+1] ở cuối, KHÔNG sửa mục cũ)
 
@@ -154,3 +154,10 @@
 - Nhánh Phase 4 đạt 383/383 test backend và 34/34 test frontend. Hai build thành công. `dashboardService.js` đạt 100% branch coverage. Test rollback ghi streak của Level và Boss qua.
 - Chụp `/home` tại 1440, 768 và 390 px trong `docs/qa/phase4-dashboard/`. Ba viewport trả HTTP 200 và không có tràn ngang cấp trang.
 - Trước merge cần chủ repo quyết định về deploy VPS tự động trên `master`, PostgreSQL cho CI và preflight deploy đang pin 10 migration trong khi nhánh có 11.
+
+### [5] 2026-12-29 — Đồng bộ memory-bank với code (phiên 03, D1)
+- `architecture.md` viết lại mục 1–6 và 8 theo code hiện tại: 10 controller, 11 file route, role TEACHER, Boss, Streak, Shop; thêm quyết định 7.9 (HttpError).
+- Cập nhật trạng thái Phase 4/5/6 ở trên.
+- Đính chính mục [11] cũ: các bản sao được nói là "đã xóa" chưa từng được commit; việc dọn dẹp thật được làm ở phiên 01 (commit `c9a6fb0`).
+- Phiên 03 (chưa commit, branch local `feature/session-03-hardening`): HttpError 401/404/409 + test HTTP (B1, T1), rate limit auth (B2), `/api/admin/test` dùng requireCurrentRole (B4 một phần), seed type (B5), deep link `/todos` (F1), xử lý 401 tập trung (F2), `sessionCookieOptions()` (B8), pin JWT HS256 + bcrypt cost 12 (B9). Báo cáo: docs/reviews/03_HARDENING.md.
+

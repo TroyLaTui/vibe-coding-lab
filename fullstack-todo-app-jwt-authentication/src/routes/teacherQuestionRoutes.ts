@@ -10,7 +10,10 @@ const write = requireCurrentRole(Role.TEACHER);
 
 teacherQuestionRoutes.use('/questions', requireAuth);
 teacherQuestionRoutes.get('/questions', read, controller.list);
+teacherQuestionRoutes.get('/questions/topics', read, controller.topics);
 teacherQuestionRoutes.get('/questions/:id', read, controller.detail);
 teacherQuestionRoutes.post('/questions', write, controller.create);
 teacherQuestionRoutes.put('/questions/:id', write, controller.edit);
 teacherQuestionRoutes.post('/questions/:id/submit', write, controller.submit);
+teacherQuestionRoutes.post('/questions/:id/publish', write, controller.publishOwn);
+teacherQuestionRoutes.post('/questions/:id/archive', write, controller.retire);

@@ -1,19 +1,22 @@
 import { useEffect, useState } from "react";
-import { Link, useNavigate, useOutletContext } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 
-import { displayName } from "../components/layout/PageShell";
 import OutcomesDashboard from "../components/dashboard/OutcomesDashboard";
 import LearningProgress from "../components/home/LearningProgress";
 import StudyModeCard from "../components/home/StudyModeCard";
-import UpcomingFeatures from "../components/home/UpcomingFeatures";
+import AssignmentNotice from "../components/home/AssignmentNotice";
 import AcademyIcon from "../components/ui/AcademyIcon";
 import { useAuth } from "../hooks/useAuth";
+import { useProfile } from "../hooks/useProfile";
+import { useWallet } from "../hooks/useWallet";
 import { fetchAllLevels, fetchAllTenses } from "../services/levelService";
+import { enterFullscreen } from "../services/fullscreen";
 
 export default function DashboardPage() {
   const { user } = useAuth();
   const navigate = useNavigate();
-  const { onDashboardBalance } = useOutletContext();
+  const { profile } = useProfile();
+  const { setBalance } = useWallet();
   const [levels, setLevels] = useState([]);
   const [tenses, setTenses] = useState([]);
   const [levelLoading, setLevelLoading] = useState(true);
@@ -46,17 +49,12 @@ export default function DashboardPage() {
 
   return (
     <div className="outcomes-dashboard home-lobby mx-auto max-w-[1200px] space-y-6">
-      <div className="flex items-end justify-between gap-4 px-1">
-        <div className="min-w-0">
-          <h1 className="outcomes-title">Outcomes Dashboard</h1>
-          <p className="mt-1 break-words text-muted">Chào mừng trở lại, {displayName(user)}!</p>
-        </div>
-      </div>
+      <h1 className="outcomes-title">{profile ? `Chào ${profile.publicName}!` : "Chào em!"}</h1>
 
       <StudyModeCard
         onStart={(tenseId, next) => {
           if (next?.type === "BOSS") return navigate(`/bosses/${next.id}`);
-          if (next?.type === "LEVEL") return navigate(`/play/${next.id}`);
+          if (next?.type === "LEVEL") { void enterFullscreen(); return navigate(`/play/${next.id}`); }
           navigate(tenseId ? `/tenses/${tenseId}/levels` : "/tenses");
         }}
         tenses={tenses}
@@ -65,7 +63,9 @@ export default function DashboardPage() {
         earnedStars={levelLoading || levelError ? null : levels.reduce((total, level) => total + (Number(level.starsEarned) || 0), 0)}
       />
 
-      <OutcomesDashboard key={user.id} userId={user.id} onBalance={onDashboardBalance} />
+      {user.role === "STUDENT" && <AssignmentNotice />}
+
+      <OutcomesDashboard key={user.id} userId={user.id} onBalance={setBalance} />
 
       <div className="home-learning-grid">
         <LearningProgress levels={levels} tenseCount={tenseLoading || tenseError ? null : tenses.length} loading={levelLoading} error={levelError} onRetry={() => setRetryKey((key) => key + 1)} />
@@ -77,8 +77,6 @@ export default function DashboardPage() {
         </section>
       </div>
 
-
-      <UpcomingFeatures />
     </div>
   );
 }

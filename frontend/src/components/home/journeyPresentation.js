@@ -4,5 +4,5 @@ export function nextJourneyNode(nodes = []) {
 }
 
 export const lessonLabels = {
-  1: "Multiple Choice", 2: "Fill Blank", 3: "Matching", 4: "Cloze", 5: "TRUE / FALSE / NOT GIVEN",
+  1: "Trắc nghiệm", 2: "Điền từ", 3: "Ghép cặp", 4: "Điền đoạn văn", 5: "Đọc hiểu: đúng, sai, không đề cập",
 };

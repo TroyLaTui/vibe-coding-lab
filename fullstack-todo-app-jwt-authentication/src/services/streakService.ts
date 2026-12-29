@@ -17,8 +17,19 @@ export class StreakService {
 
     const state = await tx.streakState.findUnique({ where: { userId } });
     const previous = state?.lastActiveDate ?? null;
-    if (previous && day < previous) throw new RangeError('Activity predates the current streak state.');
     const where = { userId_date: { userId, date: day } };
+    if (previous && day < previous) {
+      if (!attempt) throw new RangeError('Activity predates the current streak state.');
+      // An exam closed late belongs to the day its time ran out; the running streak is untouched.
+      const seconds = attemptSeconds(attempt.startedAt, attempt.at);
+      await tx.dailyActivity.upsert({
+        where,
+        create: { userId, date: day, xp: attempt.score, seconds, attempts: 1 },
+        update: { xp: { increment: attempt.score }, seconds: { increment: seconds }, attempts: { increment: 1 } },
+      });
+      await tx.streakState.update({ where: { userId }, data: { totalXp: { increment: attempt.score } } });
+      return true;
+    }
     const checkedIn = event.type === 'check-in';
     if (checkedIn && (await tx.dailyActivity.findUnique({ where, select: { checkedIn: true } }))?.checkedIn) {
       return false;

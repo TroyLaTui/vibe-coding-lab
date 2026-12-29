@@ -1,3 +1,4 @@
+import { notFound } from '../errors/httpError';
 import { TodoRepository, UpdateTodoInput } from '../repositories/todoRepository';
 
 export interface CreateTodoInput {
@@ -20,7 +21,7 @@ export class TodoService {
   async updateTodo(userId: string, todoId: string, input: UpdateTodoInputDto) {
     const existingTodo = await this.todoRepository.findByIdAndUserId(todoId, userId);
     if (!existingTodo) {
-      throw new Error('Todo not found.');
+      throw notFound('Todo not found.', 'TODO_NOT_FOUND');
     }
 
     const updatePayload: UpdateTodoInput = {};
@@ -37,7 +38,7 @@ export class TodoService {
   async deleteTodo(userId: string, todoId: string) {
     const existingTodo = await this.todoRepository.findByIdAndUserId(todoId, userId);
     if (!existingTodo) {
-      throw new Error('Todo not found.');
+      throw notFound('Todo not found.', 'TODO_NOT_FOUND');
     }
 
     return this.todoRepository.delete(todoId);

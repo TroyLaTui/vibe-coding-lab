@@ -1,237 +1,186 @@
-import { useEffect, useRef, useState } from "react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 import { useAuth } from "../../hooks/useAuth";
-import PageShell from "../../components/layout/PageShell";
-import { describeAnswer } from "../../components/quiz/answerReview";
+import useUnsavedWarning from "../../hooks/useUnsavedWarning";
 import QuestionForm from "../../components/teacher/QuestionForm";
 import QuestionPreview from "../../components/teacher/QuestionPreview";
 import QuestionReviewActions from "../../components/teacher/QuestionReviewActions";
 import StatusBadge from "../../components/teacher/StatusBadge";
-import {
-  difficultyLabels, emptyQuestion, levelQuestionTypes, questionFromRecord, questionTypes, runQuestionAction, validateQuestion,
-} from "../../components/teacher/questionFormModel";
-import { actionClass, panelClass, primaryClass, TeacherHeading } from "../../components/teacher/teacherUi";
+import { emptyForm, formField, formFromRecord, levelQuestionTypes, publishErrors, questionFromForm, questionTypes, runQuestionAction } from "../../components/teacher/questionFormModel";
+import { actionClass, panelClass, QuestionField, TeacherHeading } from "../../components/teacher/teacherUi";
 import useAuthoringLevels from "../../components/teacher/useAuthoringLevels";
+import Button from "../../components/ui/Button";
+import StatePanel from "../../components/ui/StatePanel";
 import {
-  archiveTeacherQuestion, createTeacherQuestion, editTeacherQuestion, getTeacherQuestion,
-  publishTeacherQuestion, questionActionError, rejectTeacherQuestion, submitTeacherQuestion,
+  archiveTeacherQuestion, createTeacherQuestion, editTeacherQuestion, getTeacherQuestion, listTopics, publishOwnQuestion,
+  publishTeacherQuestion, questionActionError, rejectTeacherQuestion, retireOwnQuestion, submitTeacherQuestion,
 } from "../../services/teacherQuestionService";
+import { questionMeta } from "./TeacherQuestionListPage";
 
+const methods = { publishOwn: publishOwnQuestion, submit: submitTeacherQuestion, retire: retireOwnQuestion, publish: publishTeacherQuestion, reject: rejectTeacherQuestion, archive: archiveTeacherQuestion };
 const messages = {
-  submit: "Đã gửi câu hỏi để duyệt.",
-  publish: "Đã xuất bản câu hỏi.",
-  reject: "Đã trả câu hỏi về bản nháp.",
-  archive: "Đã lưu trữ câu hỏi.",
+  publishOwn: "Đã xuất bản. Bạn có thể chọn câu này khi giao bài.", submit: "Đã gửi câu hỏi để quản trị viên duyệt.", retire: "Câu hỏi đã ngừng dùng.",
+  publish: "Đã duyệt vào bài học chung.", reject: "Đã trả câu hỏi về bản nháp.", archive: "Câu hỏi đã ngừng dùng.",
 };
-
-function GradingDetails({ question }) {
-  return (
-    <section aria-label="Nội dung chấm điểm" className={`${panelClass} space-y-3 [overflow-wrap:anywhere]`}>
-      <h2 className="font-display text-lg font-bold text-ink">Nội dung chấm điểm</h2>
-      <dl className="space-y-3">
-        <div><dt className="text-sm font-semibold text-muted">Đáp án đúng</dt>
-          <dd className="mt-1 text-ink">{describeAnswer(question, question.correctAnswer)}</dd></div>
-        {question.type === "FILL_BLANK" && <div>
-          <dt className="text-sm font-semibold text-muted">Các đáp án chấp nhận</dt>
-          <dd className="mt-1 text-ink">{question.payload.acceptedAnswers.join(" / ")}</dd>
-        </div>}
-        <div><dt className="text-sm font-semibold text-muted">Lời giải</dt>
-          <dd className="mt-1 whitespace-pre-wrap text-ink">{question.payload.explanation}</dd></div>
-      </dl>
-    </section>
-  );
-}
 
 function QuestionEditor({ id }) {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
   const { levels, loading: loadingLevels, error: levelsError, refresh: refreshLevels } = useAuthoringLevels(!id);
   const [record, setRecord] = useState(null);
-  const [question, setQuestion] = useState(null);
-  const [levelId, setLevelId] = useState("");
+  const [form, setForm] = useState(() => (id ? null : emptyForm("MULTIPLE_CHOICE")));
+  const [saved, setSaved] = useState(() => JSON.stringify(emptyForm("MULTIPLE_CHOICE")));
+  const [tenseId, setTenseId] = useState("");
   const [request, setRequest] = useState(0);
-  const [loading, setLoading] = useState(Boolean(id));
   const [loadError, setLoadError] = useState("");
   const [errors, setErrors] = useState({});
-  const [message, setMessage] = useState("");
+  const [message, setMessage] = useState(location.state?.message ?? "");
   const [failure, setFailure] = useState("");
   const [conflict, setConflict] = useState(null);
-  const running = useRef(false);
+  const [topics, setTopics] = useState([]);
   const [busy, setBusy] = useState(false);
-  const formRef = useRef(null);
+  const running = useRef(false);
+  const formNode = useRef(null);
 
+  const open = (result) => {
+    const next = formFromRecord(result);
+    setRecord(result);
+    setForm(next);
+    setSaved(JSON.stringify(next));
+    setErrors({});
+    setFailure("");
+  };
   useEffect(() => {
-    if (!id) return;
+    if (!id) return undefined;
     let active = true;
-    setLoading(true);
     setLoadError("");
-    getTeacherQuestion(id).then(result => {
-      if (!active) return;
-      setRecord(result);
-      setQuestion(questionFromRecord(result));
-      setLevelId(result.levelId);
-      setLoading(false);
-    }, error => {
-      if (!active) return;
-      setLoadError(questionActionError(error).message);
-      setLoading(false);
-    });
+    getTeacherQuestion(id).then((result) => { if (active) open(result); }, (error) => { if (active) setLoadError(questionActionError(error).message); });
     return () => { active = false; };
   }, [id, request]);
+  useEffect(() => { listTopics().then((result) => setTopics(result.items), () => { /* Suggestions only. */ }); }, []);
 
+  const tenses = useMemo(() => [...new Map(levels.map((level) => [level.tense.id, level.tense])).values()], [levels]);
+  useEffect(() => { if (tenses.length) setTenseId((current) => current || tenses[0].id); }, [tenses]);
+  const level = record?.level ?? levels.find((item) => item.tense.id === tenseId && levelQuestionTypes[item.order] === form?.type);
   const editable = user.role === "TEACHER" && (!id || record?.status === "DRAFT");
-  const dirty = editable && record && JSON.stringify(question) !== JSON.stringify(questionFromRecord(record));
+  const dirty = Boolean(editable && form) && JSON.stringify(form) !== saved;
   const blocked = busy || Boolean(conflict);
-  const levelOptions = record?.level ? [record.level] : levels;
+  useUnsavedWarning(dirty);
 
-  function changeLevel(nextId) {
-    const level = levels.find(item => item.id === nextId);
-    setLevelId(nextId);
-    setQuestion(level ? emptyQuestion(levelQuestionTypes[level.order]) : null);
-    setErrors({});
-    setFailure("");
-  }
+  const change = (next) => { setForm(next); setErrors({}); setMessage(""); setFailure(""); };
+  const showErrors = (found, text) => {
+    setErrors(found);
+    setFailure(text);
+    requestAnimationFrame(() => (formNode.current?.querySelector('[aria-invalid="true"]') ?? formNode.current?.querySelector('[role="alert"]'))?.focus?.());
+  };
 
-  async function reloadConflict() {
-    try {
-      const latest = await getTeacherQuestion(id);
-      setConflict({ latest });
-    } catch (error) {
-      setConflict({ error: questionActionError(error).message });
-    }
-  }
-
-  function acceptLatest() {
-    const latest = conflict.latest;
-    setRecord(latest);
-    setQuestion(questionFromRecord(latest));
-    setLevelId(latest.levelId);
-    setConflict(null);
-    setErrors({});
-    setFailure("");
-    setMessage("Đã mở nội dung mới nhất từ máy chủ.");
-  }
-
-  function perform(action, onSuccess) {
+  function perform(action) {
     return runQuestionAction(running, async () => {
       setBusy(true);
       setMessage("");
       setFailure("");
-      try {
-        onSuccess(await action());
-      } catch (error) {
+      try { await action(); return true; } catch (error) {
         const display = questionActionError(error);
-        setFailure(display.message);
-        if (display.refresh && id) await reloadConflict();
-        if (error.status === 400 && error.errors?.levelId) {
-          setErrors(current => ({ ...current, levelId: "Chọn lại Level." }));
+        const found = {};
+        for (const issue of display.issues) found[formField(issue.path, form)] ??= issue.message;
+        showErrors(found, display.message);
+        if (display.refresh && id) {
+          try { setConflict({ latest: await getTeacherQuestion(id) }); } catch { setConflict({}); }
         }
-      } finally {
-        setBusy(false);
-      }
+        return false;
+      } finally { setBusy(false); }
     });
   }
 
-  function applyResult(updated, feedback) {
-    const result = { ...record, ...updated };
-    setRecord(result);
-    setQuestion(questionFromRecord(result));
-    setErrors({});
-    setMessage(feedback);
-  }
-
-  function save(event) {
+  const store = async () => {
+    const question = questionFromForm(form);
+    return id ? editTeacherQuestion(id, record.version, question) : createTeacherQuestion(level.id, question);
+  };
+  const save = (event) => {
     event.preventDefault();
-    if (blocked || !question || !levelId) return;
-    const validated = validateQuestion(question);
-    setErrors(validated.errors);
-    if (Object.keys(validated.errors).length) {
-      setFailure("Kiểm tra các trường được đánh dấu trước khi lưu.");
-      requestAnimationFrame(() => formRef.current?.querySelector('[aria-invalid="true"]')?.focus());
-      return;
-    }
-    perform(
-      () => id ? editTeacherQuestion(id, record.version, validated.question) : createTeacherQuestion(levelId, validated.question),
-      result => {
-        if (id) applyResult(result, "Đã lưu bản nháp.");
-        else navigate(`/teacher/questions/${result.id}`, { replace: true });
-      },
-    );
-  }
-
-  function moderate(action, reason) {
-    if (blocked || (action === "submit" && dirty)) return;
-    const methods = {
-      submit: submitTeacherQuestion, publish: publishTeacherQuestion, reject: rejectTeacherQuestion, archive: archiveTeacherQuestion,
-    };
-    perform(() => methods[action](id, record.version, reason), updated => applyResult(updated, messages[action]));
-  }
-
-  function revise() {
-    if (blocked) return;
-    perform(() => createTeacherQuestion(levelId, questionFromRecord(record), record.id),
-      result => navigate(`/teacher/questions/${result.id}`));
-  }
+    if (blocked || !level) return;
+    void perform(async () => {
+      const result = await store();
+      setSaved(JSON.stringify(form));
+      if (id) { open({ ...record, ...result }); setMessage("Đã lưu bản nháp."); }
+      else navigate(`/teacher/questions/${result.id}`, { replace: true, state: { message: "Đã lưu bản nháp." } });
+    });
+  };
+  /** Publishing always works on what is on screen, so an unsaved change is never left behind. */
+  const checkBefore = (action) => {
+    if (!["publishOwn", "submit"].includes(action)) return true;
+    const found = publishErrors(form);
+    if (!Object.keys(found).length) return true;
+    showErrors(found, "Câu hỏi chưa hoàn chỉnh. Hãy bổ sung các mục được đánh dấu, hoặc lưu bản nháp để làm tiếp sau.");
+    return false;
+  };
+  const act = (action, reason) => perform(async () => {
+    let current = record;
+    if (dirty) { current = { ...record, ...await store() }; open(current); }
+    open({ ...current, ...await methods[action](id, current.version, reason) });
+    setMessage(messages[action]);
+  });
+  const publishNew = () => {
+    if (!checkBefore("publishOwn")) return;
+    void perform(async () => {
+      const created = await store();
+      setSaved(JSON.stringify(form));
+      try { await publishOwnQuestion(created.id, created.version); } catch (error) {
+        navigate(`/teacher/questions/${created.id}`, { replace: true, state: { message: `Đã lưu bản nháp, chưa xuất bản được. ${questionActionError(error).message}` } });
+        return;
+      }
+      navigate(`/teacher/questions/${created.id}`, { replace: true, state: { message: messages.publishOwn } });
+    });
+  };
+  const revise = () => perform(async () => {
+    const result = await createTeacherQuestion(record.levelId, questionFromForm(form), record.id);
+    navigate(`/teacher/questions/${result.id}`, { state: { message: "Đây là bản sửa. Câu cũ vẫn dùng cho đến khi bạn xuất bản bản này." } });
+  });
 
   return (
-    <PageShell>
-      <div className="space-y-4">
-        <Link to="/teacher/questions" className={actionClass}>Về ngân hàng câu hỏi</Link>
-        <TeacherHeading title={id ? "Chi tiết câu hỏi" : "Tạo câu hỏi"}>
-          {record && <StatusBadge status={record.status} />}
-        </TeacherHeading>
-        {loading && <p role="status" className={panelClass}>Đang tải câu hỏi…</p>}
-        {loadError && <div role="alert" className={`${panelClass} space-y-3 text-error`}>
-          <p>{loadError}</p><button type="button" className={actionClass} onClick={() => setRequest(value => value + 1)}>Thử lại</button>
+    <div className="space-y-4">
+      <Link to="/teacher/questions" className={actionClass} onClick={(event) => { if (dirty && !window.confirm("Nội dung chưa lưu sẽ mất. Rời trang?")) event.preventDefault(); }}>← Ngân hàng câu hỏi</Link>
+      <TeacherHeading title={!id ? "Tạo câu hỏi" : editable ? "Sửa câu hỏi" : "Chi tiết câu hỏi"}>{record && <StatusBadge status={record.status} />}</TeacherHeading>
+      {loadError && <StatePanel kind="error" title="Chưa mở được câu hỏi" onRetry={() => setRequest((value) => value + 1)}>{loadError}</StatePanel>}
+      {id && !record && !loadError && <StatePanel kind="loading" title="Đang tải câu hỏi…" />}
+      {levelsError && <StatePanel kind="error" title="Chưa tải được danh sách Level" onRetry={refreshLevels}>{levelsError}</StatePanel>}
+      {record?.reviewNote && <section className={`${panelClass} border-error`}><h2 className="font-bold">Lý do trả về</h2><p className="mt-1 whitespace-pre-wrap">{record.reviewNote}</p></section>}
+      {message && <p role="status" className="notice notice--success">{message}</p>}
+      {conflict && <div role="alert" className={`${panelClass} space-y-3`}>
+        <p>Câu hỏi đã được thay đổi ở nơi khác. Nội dung bạn đang nhập vẫn còn trên màn hình, hãy sao chép phần cần giữ trước khi mở bản mới.</p>
+        <button type="button" className={actionClass} onClick={() => { if (conflict.latest) { open(conflict.latest); } else setRequest((value) => value + 1); setConflict(null); }}>Mở bản mới nhất</button>
+      </div>}
+      {record && <div className="flex flex-wrap items-center justify-between gap-3">
+        <p className="text-sm font-semibold text-muted">{questionMeta(record)}</p>
+        {!editable && <div className="flex flex-wrap gap-2">
+          {user.role === "TEACHER" && record.status === "PUBLISHED" && <Button type="button" size="sm" disabled={blocked} onClick={revise}>Tạo bản sửa</Button>}
+          <QuestionReviewActions role={user.role} record={record} busy={blocked} onAction={act} />
         </div>}
-        {!id && loadingLevels && <p role="status" className={panelClass}>Đang tải Level…</p>}
-        {levelsError && <div role="alert" className={`${panelClass} space-y-3 text-error`}>
-          <p>{levelsError}</p><button type="button" className={actionClass} onClick={refreshLevels}>Tải lại Level</button>
-        </div>}
-        {!id && !loadingLevels && !levelsError && !levels.length && <p role="status" className={panelClass}>Chưa có Level Present Simple để soạn câu hỏi.</p>}
+      </div>}
+      {!editable && failure && <p role="alert" className="notice notice--error">{failure}</p>}
 
-        {record?.reviewNote && <section aria-label="Phản hồi duyệt" className={`${panelClass} border-error [overflow-wrap:anywhere]`}>
-          <h2 className="font-display text-lg font-bold text-ink">Lý do trả về</h2>
-          <p className="mt-1 whitespace-pre-wrap text-ink">{record.reviewNote}</p>
-        </section>}
-        {failure && <p role="alert" className={`${panelClass} border-error text-error`}>{failure}</p>}
-        {message && <p role="status" className={`${panelClass} text-success`}>{message}</p>}
-        {conflict && <div className={`${panelClass} space-y-3`}>
-          <p role="status">
-            {conflict.latest
-              ? "Đã tải bản mới nhất. Nội dung đang nhập vẫn được giữ cho đến khi bạn chọn mở bản trên máy chủ."
-              : `Chưa tải được bản mới nhất. ${conflict.error}`}
-          </p>
-          {conflict.latest ? <button type="button" className={actionClass} onClick={acceptLatest}>Mở bản mới nhất</button>
-            : <button type="button" className={actionClass} disabled={busy} onClick={() => {
-              runQuestionAction(running, async () => { setBusy(true); try { await reloadConflict(); } finally { setBusy(false); } });
-            }}>Tải lại câu hỏi</button>}
-        </div>}
-
-        {record && <div className="flex flex-wrap items-center gap-2">
-          <p className="text-sm font-semibold text-muted">
-            Level {record.level.order} · {questionTypes[record.type]} · {difficultyLabels[record.difficulty]}
-          </p>
-          {user.role === "TEACHER" && record.status === "PUBLISHED" &&
-            <button type="button" disabled={blocked} className={primaryClass} onClick={revise}>Tạo bản sửa</button>}
-          <QuestionReviewActions role={user.role} status={record.status} dirty={Boolean(dirty)} busy={blocked} onAction={moderate} />
-        </div>}
-
-        {editable && !loading && (!id ? Boolean(levels.length) && !loadingLevels : Boolean(record)) && (
-          <div className="grid min-w-0 items-start gap-4 xl:grid-cols-[minmax(0,1.12fr)_minmax(0,0.88fr)]">
-            <div ref={formRef} className="min-w-0">
-              <QuestionForm question={question} levelId={levelId} levels={levelOptions} levelLocked={Boolean(id)}
-                onLevel={changeLevel} onChange={setQuestion} onSave={save} busy={busy} blocked={blocked} errors={errors} />
-            </div>
-            {question && <QuestionPreview question={question} />}
+      {form && (editable ? <div className="editor-grid">
+        <form ref={formNode} className={`${panelClass} editor-form`} onSubmit={save} noValidate>
+          {!id && <div className="form-pair">
+            <QuestionField label="Dạng câu hỏi" as="select" value={form.type} onChange={(event) => change({ ...emptyForm(event.target.value), ...Object.fromEntries(["prompt", "difficulty", "topic", "explanation", "studentHint"].map((key) => [key, form[key]])) })}>
+              {Object.entries(questionTypes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}</QuestionField>
+            <QuestionField label="Thì" as="select" value={tenseId} disabled={loadingLevels} error={!loadingLevels && !levelsError && !level ? "Thì này chưa có Level cho dạng câu hỏi đã chọn." : undefined} onChange={(event) => setTenseId(event.target.value)}>
+              {tenses.map((tense) => <option key={tense.id} value={tense.id}>{tense.name}</option>)}</QuestionField>
+            {level && <p className="text-sm text-muted">Thuộc Level {level.order}{level.name && `: ${level.name}`}.</p>}
+          </div>}
+          <QuestionForm form={form} errors={errors} topics={topics} onChange={change} />
+          <div className="editor-actions">
+            {failure && <p role="alert" tabIndex={-1} className="notice notice--error">{failure}</p>}
+            <Button type="submit" size="sm" variant="secondary" disabled={blocked || !level}>{busy ? "Đang lưu…" : "Lưu nháp"}</Button>
+            {id ? <QuestionReviewActions role={user.role} record={record} busy={blocked} onAction={act} onBefore={checkBefore} />
+              : <Button type="button" size="sm" disabled={blocked || !level} onClick={publishNew}>Xuất bản</Button>}
+            <span className="text-sm text-muted">{dirty ? "Có thay đổi chưa lưu" : id ? "Đã lưu" : ""}</span>
           </div>
-        )}
-        {!editable && record && <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)]">
-          <QuestionPreview question={question} />
-          <GradingDetails question={question} />
-        </div>}
-      </div>
-    </PageShell>
+        </form>
+        <QuestionPreview form={form} />
+      </div> : <QuestionPreview form={form} />)}
+    </div>
   );
 }
 

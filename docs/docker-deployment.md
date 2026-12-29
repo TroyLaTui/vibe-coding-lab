@@ -47,3 +47,7 @@ Configure this Actions variable:
 - `DEPLOY_PATH`: absolute path to the checked-out repository on the VPS, for example `/opt/vibe-coding-lab`.
 
 The VPS must have SSH password authentication enabled, Docker Compose installed, the repository checked out at `DEPLOY_PATH` on branch `master`, and Git credentials configured there if the repository is private. Keep the deployment `.env` file on the VPS; the workflow does not copy secrets or environment files. Merging a pull request into `master` creates a push event, so it runs CI and then deploys after the checks pass; direct pushes to `master` follow the same path.
+
+## Shop catalogue
+
+After `docker compose up`, the deploy job waits for the backend's migrations, then runs `scripts/admin/shop-catalog.sql`. That SQL opens the Shop only when it has no policy yet; once the Shop is configured it changes nothing, so edits made in the admin pages are kept. To change the starting catalogue, edit `scripts/admin/shop-catalog.json`, then run `node scripts/admin/shop-catalog-sql.cjs` and commit both files.

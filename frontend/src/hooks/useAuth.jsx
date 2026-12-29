@@ -7,7 +7,9 @@ import {
   useState,
 } from "react";
 
+import { UNAUTHORIZED_EVENT } from "../services/api";
 import * as authService from "../services/authService";
+import { clearOutbox } from "../services/answerOutbox";
 import { clearMatchingDrafts, MATCHING_DRAFT_OWNER, syncMatchingDraftUser } from "../services/matchingDrafts";
 
 /* ============================================================
@@ -19,6 +21,13 @@ import { clearMatchingDrafts, MATCHING_DRAFT_OWNER, syncMatchingDraftUser } from
 
 const AuthContext = createContext(null);
 
+// Unsent answers survive an expired session, so the same learner can sign in again and
+// send them. Logging out, or another account signing in, removes them.
+function keepOnlyDraftsOf(userId) {
+  syncMatchingDraftUser(userId);
+  clearOutbox(userId);
+}
+
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -28,7 +37,7 @@ export function AuthProvider({ children }) {
     let mounted = true;
     authService.restoreSession({ onUnauthorized: clearMatchingDrafts }).then((u) => {
       if (mounted) {
-        if (u) syncMatchingDraftUser(u.id);
+        if (u) keepOnlyDraftsOf(u.id);
         setUser(u);
         setLoading(false);
       }
@@ -48,23 +57,34 @@ export function AuthProvider({ children }) {
     return () => window.removeEventListener("storage", onStorage);
   }, [user?.id]);
 
+  // Any authenticated call that gets 401 (token expired or revoked) ends the
+  // session here once, so ProtectedRoute sends the learner back to /login.
+  useEffect(() => {
+    const onUnauthorized = () => {
+      clearMatchingDrafts();
+      setUser(null);
+    };
+    window.addEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+    return () => window.removeEventListener(UNAUTHORIZED_EVENT, onUnauthorized);
+  }, []);
+
   const login = useCallback(async (email, password) => {
     const u = await authService.login(email, password);
-    syncMatchingDraftUser(u.id);
+    keepOnlyDraftsOf(u.id);
     setUser(u);
     return u;
   }, []);
 
   const register = useCallback(async (email, password) => {
     const u = await authService.register(email, password);
-    syncMatchingDraftUser(u.id);
+    keepOnlyDraftsOf(u.id);
     setUser(u);
     return u;
   }, []);
 
   const loginWithGoogle = useCallback(async (idToken) => {
     const u = await authService.loginWithGoogle(idToken);
-    syncMatchingDraftUser(u.id);
+    keepOnlyDraftsOf(u.id);
     setUser(u);
     return u;
   }, []);
@@ -72,6 +92,7 @@ export function AuthProvider({ children }) {
   const logout = useCallback(async () => {
     await authService.logout();
     clearMatchingDrafts();
+    clearOutbox();
     setUser(null);
   }, []);
 

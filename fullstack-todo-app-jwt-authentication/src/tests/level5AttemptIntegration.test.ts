@@ -92,8 +92,11 @@ describe('Level 5 real SQL/HTTP on a disposable database', () => {
     await request(app).put(endpoint + '/answers').set('Cookie', cookie).send({ questionId: q.id, answer: 'TRUE', correctAnswer: 'TRUE' }).expect(400);
     await request(app).put(endpoint + '/answers').set('Cookie', cookie).send({ questionId: q.questionId, answer: 'TRUE' }).expect(400);
     const saved = await request(app).put(endpoint + '/answers').set('Cookie', cookie).send({ questionId: q.id, answer: 'TRUE' });
-    expect(saved.body).toEqual({ questionId: q.id, saved: true });
-    await service.saveAnswer(userId, a.id, q.id, 'NOT_GIVEN'); expect((await service.get(userId, a.id)).questions[0].answer).toBe('NOT_GIVEN');
+    expect(saved.body).toMatchObject({ questionId: q.id, saved: true, question: { confirmed: true, review: { correctAnswer: expect.any(String) } } });
+    // The verdict is out, so the answer can no longer change; the same answer may be sent again.
+    await expect(service.saveAnswer(userId, a.id, q.id, 'NOT_GIVEN')).rejects.toMatchObject({ status: 409 });
+    await service.saveAnswer(userId, a.id, q.id, 'TRUE'); expect((await service.get(userId, a.id)).questions[0].answer).toBe('TRUE');
+    expect((await service.get(userId, a.id)).questions[1]).not.toHaveProperty('review');
     expect(await prisma.coinConquestClaim.count({ where: { userId } })).toBe(0);
   });
   it('requires passed Level 4 for Level 5 and all five passed levels for the separate BossCheckpoint', async () => {

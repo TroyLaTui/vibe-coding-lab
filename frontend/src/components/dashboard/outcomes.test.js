@@ -31,7 +31,7 @@ function loadModule(relativePath, imports = {}, bundle = true) {
 }
 
 const api = loadModule('../../services/dashboardService.js', { './api': loadModule('../../services/api.js') }, false);
-const { Activity, Milestones, Stats } = loadModule('./OutcomesSections.jsx', { '../../services/dashboardService': api });
+const { Activity, calendarWeeks, Milestones, Stats } = loadModule('./OutcomesSections.jsx', { '../../services/dashboardService': api });
 
 function useStorage(t, storage) {
   const original = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
@@ -113,20 +113,21 @@ test('surfaces server conflicts and transport errors to the dashboard', async t 
 
 test('renders server-owned XP, price, and pending or completed check-in states', () => {
   const data = {
-    today: '2026-11-26', coins: 99, streak: { current: 2, lastActiveDate: '2026-11-26' },
+    today: '2026-11-26', coins: 99, streak: { current: 2, longest: 6, lastActiveDate: '2026-11-26' },
     level: { number: 3, xp: 550, current: 50, goal: 400, next: 350 },
     freeze: { balance: 1, price: 100 }, checkIn: { done: false, reward: 10 },
   };
   const show = (snapshot, pending = '') => renderToStaticMarkup(createElement(Stats, { data: snapshot, pending }));
   const live = show(data);
   assert.match(live, /550 XP/);
-  assert.match(live, /Chưa đủ Đô la Đạt/);
+  assert.match(live, /Mua · 100/);
+  assert.match(live, /Kỷ lục: <strong>6 ngày/);
   assert.match(live, /Điểm danh ngay/);
   assert.match(show(data, 'checkIn'), /Đang điểm danh/);
   assert.match(show({ ...data, checkIn: { ...data.checkIn, done: true } }), /disabled=""[^>]*>.*Đã điểm danh/);
 });
 
-test('renders the full heatmap and distinguishes a freeze from completed learning', () => {
+test('pages the full history by whole weeks and distinguishes a freeze from completed learning', () => {
   const today = '2026-11-26';
   const calendar = Array.from({ length: 90 }, (_, index) => {
     const date = new Date(Date.parse(today) + (index - 89) * 86_400_000).toISOString().slice(0, 10);
@@ -135,8 +136,14 @@ test('renders the full heatmap and distinguishes a freeze from completed learnin
   const markup = renderToStaticMarkup(createElement(Activity, {
     data: { today, calendar, summary: { activeDays: 1, seconds: 0, longest: 1 } },
   }));
-  assert.equal((markup.match(/data-day=/g) ?? []).length, 90);
-  assert.match(markup, /data-day="2026-11-25" data-intensity="0" data-check-in="false" data-freeze="true"/);
+  const weeks = calendarWeeks(calendar);
+  assert.ok(weeks.every(week => week.length === 7));
+  assert.deepEqual(weeks.flat().filter(Boolean), calendar);
+  assert.equal(weeks.at(-1).findIndex(day => day?.date === today), 3); // a Thursday, week starts on Monday
+  const shown = weeks.slice(-4).flat().filter(Boolean).length;
+  assert.equal((markup.match(/data-day=/g) ?? []).length, shown);
+  assert.match(markup, /Tuần trước/);
+  assert.match(markup, /data-day="2026-11-25" data-today="false" data-intensity="0" data-check-in="false" data-freeze="true"/);
   assert.match(markup, /data-day="2026-11-26"[^>]*aria-pressed="true"/);
 });
 

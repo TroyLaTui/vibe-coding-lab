@@ -185,7 +185,17 @@ function buildQuestions(type: QuestionType, rows: any[]) {
   });
 }
 
-const LEVELS = [
+type SeedLevel = {
+  order: number;
+  name: string;
+  type: QuestionType;
+  questions: ReturnType<typeof buildQuestions>;
+  passScore?: number;
+  coinReward?: number;
+  isBoss?: boolean;
+};
+
+const LEVELS: SeedLevel[] = [
   { order: 1, name: 'Trắc Nghiệm', type: QuestionType.MULTIPLE_CHOICE, questions: buildQuestions(QuestionType.MULTIPLE_CHOICE, L1) },
   { order: 2, name: 'Điền Từ', type: QuestionType.FILL_BLANK, questions: buildQuestions(QuestionType.FILL_BLANK, L2) },
   { order: 3, name: 'Nối Câu', type: QuestionType.MATCHING, questions: buildQuestions(QuestionType.MATCHING, L3) },
@@ -204,7 +214,7 @@ async function main() {
   } else {
     const existingAdmin = await prisma.user.findUnique({ where: { email: adminEmail } });
     if (!existingAdmin) {
-      const passwordHash = await bcrypt.hash(adminPassword, 10);
+      const passwordHash = await bcrypt.hash(adminPassword, 12);
       await prisma.user.create({
         data: { email: adminEmail, passwordHash, role: Role.ADMIN },
       });

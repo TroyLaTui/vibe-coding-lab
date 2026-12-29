@@ -4,26 +4,18 @@ import MatchingQuestion from "./type/MatchingQuestion";
 import MultipleChoiceQuestion from "./type/MultipleChoiceQuestion";
 import TrueFalseNotGivenQuestion from "./type/TrueFalseNotGivenQuestion";
 
-
-
 /* ============================================================
-   QuestionRenderer — DISPATCHER theo question.type (enum
-   QuestionType trong prisma/schema.prisma).
-   Props interface GIỮ NGUYÊN: (question, selected, locked, onSelect)
-   vì PlayLevelPage.jsx đang gọi đúng 4 props này — không đổi.
+   One set of question components for practice, exams and the teacher preview.
+   They are controlled and only report the working answer:
+     value     current answer, or null
+     onChange  (nextAnswer | null) — never confirms, saves or submits
+     onEnter   the visible main action, for a finished text answer
+   Confirming belongs to the action bar, so a click, blur or key press inside a
+   question can never lock it.
 
-   Contract answer (khớp backend submitLevel — so sánh bằng
-   JSON.stringify, correctAnswer CHỈ là string/number/mảng phẳng):
-   - MULTIPLE_CHOICE:      number   — index trong payload.options
-   - FILL_BLANK:           string   — đã trim().toLowerCase()
-   - MATCHING:             number[] — answer[i] = index trong payload.right
-   - CLOZE:                number[] — index đã chọn cho từng blank
-   - TRUE_FALSE_NOT_GIVEN: "TRUE" | "FALSE" | "NOT_GIVEN"
-
-   key={question.id} để animation chạy lại khi chuyển giữa 2 câu
-   cùng loại.
+   Answers: MULTIPLE_CHOICE index · FILL_BLANK text · TRUE_FALSE_NOT_GIVEN verdict ·
+   MATCHING / CLOZE one index per place, null while a place is empty.
    ============================================================ */
-
 const RENDERERS = {
   MULTIPLE_CHOICE: MultipleChoiceQuestion,
   FILL_BLANK: FillBlankQuestion,
@@ -32,20 +24,8 @@ const RENDERERS = {
   TRUE_FALSE_NOT_GIVEN: TrueFalseNotGivenQuestion,
 };
 
-export default function QuestionRenderer({ question, selected, locked, onSelect, draftMode = false, feedback = null, matchingInteraction = null, clozeInteraction = null, trueFalseInteraction = null }) {
-  const Renderer = RENDERERS[question.type] ?? MultipleChoiceQuestion;
-  return (
-    <Renderer
-      key={question.id}
-      question={question}
-      selected={selected}
-      locked={locked}
-      onSelect={onSelect}
-      draftMode={draftMode}
-      feedback={feedback}
-      matchingInteraction={matchingInteraction}
-      clozeInteraction={clozeInteraction}
-      trueFalseInteraction={trueFalseInteraction}
-    />
-  );
+export default function QuestionRenderer({ question, value = null, onChange, locked = false, onEnter }) {
+  const Renderer = RENDERERS[question.type];
+  if (!Renderer) return <p role="alert" className="text-error">Dạng câu hỏi này chưa được hỗ trợ. Hãy báo giáo viên.</p>;
+  return <Renderer key={question.id} question={question} value={value} onChange={onChange} locked={locked} onEnter={onEnter} />;
 }

@@ -9,7 +9,7 @@ export default function LearningProgress({ levels, tenseCount, loading, error, o
         <div className="flex items-center gap-5 sm:min-w-[225px]">
           <div className="achievement-medal flex h-14 w-14 shrink-0 items-center justify-center rounded-full border border-line text-2xl" aria-hidden>★</div>
           <div>
-            <p className="text-sm font-semibold text-accent">Thành tích của bạn</p>
+            <p className="text-sm font-semibold text-accent">Thành tích của em</p>
             <h2 id="achievement-title" className="mt-1 font-display text-xl font-extrabold text-ink sm:text-2xl">Bộ sưu tập sao</h2>
           </div>
         </div>

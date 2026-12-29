@@ -76,7 +76,7 @@ describe('Level 3 draft in the isolated database only', () => {
           .send({ questionId: q.id, answer }).expect(200);
       }
       const saved = await service.get(userId, started.id);
-      expect(saved.questions.every(q => !('review' in q) && !('explanation' in q.payload))).toBe(true);
+      expect(saved.questions.every(q => q.confirmed && 'review' in q && !('explanation' in q.payload))).toBe(true);
       expect((await service.start(userId, levelId)).questions).toEqual(saved.questions);
       if (run === 3) {
         await prisma.question.update({ where: { id: snapshots[0].questionId }, data: {

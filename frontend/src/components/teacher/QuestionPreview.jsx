@@ -1,26 +1,36 @@
 import { useState } from "react";
+import AnswerReviewQuestion from "../quiz/AnswerReviewQuestion";
+import { isComplete, stableOrder } from "../quiz/answerState";
 import QuestionRenderer from "../quiz/QuestionRenderer";
-import { publicQuestion } from "./questionFormModel";
+import { publicQuestion, publishErrors, questionFromForm, shuffledForPreview } from "./questionFormModel";
 import { actionClass, panelClass } from "./teacherUi";
 
-function PreviewPlayer({ question }) {
+function Player({ question }) {
   const [answer, setAnswer] = useState(null);
-  const [attempt, setAttempt] = useState(0);
+  const shown = publicQuestion(question);
   return <>
-    <QuestionRenderer key={attempt} question={question} selected={answer} locked={answer !== null}
-      onSelect={next => { setAnswer(next); return true; }} />
-    {answer !== null && <button type="button" className={`mt-4 ${actionClass}`}
-      onClick={() => { setAnswer(null); setAttempt(value => value + 1); }}>Thử lại bản xem trước</button>}
+    <QuestionRenderer question={shown} value={answer} onChange={setAnswer} />
+    <p className="mt-3 text-sm text-muted">{isComplete(shown, answer) ? "Đã đủ để chốt đáp án." : "Bấm thử như học sinh."} Bản xem trước không chấm điểm và không lưu.</p>
   </>;
 }
 
-export default function QuestionPreview({ question }) {
-  const preview = publicQuestion(question);
+/** Uses the same question components and review screen as the student. */
+export default function QuestionPreview({ form }) {
+  const [solution, setSolution] = useState(false);
+  const question = shuffledForPreview(questionFromForm(form), (length) => stableOrder("preview", length));
+  const complete = !Object.keys(publishErrors(form)).length;
   return (
-    <section aria-label="Xem trước câu hỏi" className={`${panelClass} [overflow-wrap:anywhere] [&_*]:motion-reduce:transition-none [&_*]:motion-reduce:animate-none`}>
-      <h2 className="mb-3 font-display text-lg font-bold text-ink">Học sinh sẽ thấy</h2>
-      {preview.prompt.trim() ? <PreviewPlayer key={JSON.stringify(preview)} question={preview} />
-        : <p className="text-sm text-muted">Nhập nội dung câu hỏi để xem trước.</p>}
+    <section aria-label="Xem trước như học sinh" className={`${panelClass} preview-panel`}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="font-display text-lg font-bold text-ink">Học sinh sẽ thấy</h2>
+        <button type="button" className={actionClass} aria-pressed={solution} disabled={!complete} onClick={() => setSolution((value) => !value)}>{solution && complete ? "Xem lúc làm bài" : "Xem lời giải"}</button>
+      </div>
+      <div className="mt-4">
+        {!question.prompt ? <p className="text-sm text-muted">Nhập nội dung câu hỏi để xem trước.</p>
+          : solution && complete ? <AnswerReviewQuestion question={{ ...publicQuestion(question), position: 1, answer: question.correctAnswer,
+            review: { correctAnswer: question.correctAnswer, isCorrect: true, explanation: question.payload.explanation, acceptedAnswers: question.payload.acceptedAnswers } }} />
+            : <Player key={JSON.stringify(publicQuestion(question))} question={question} />}
+      </div>
     </section>
   );
 }

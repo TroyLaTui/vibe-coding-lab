@@ -1,121 +1,45 @@
-import { useRef, useState } from "react";
-import Button from "../../ui/Button";
-import { validMatchingPicks } from "../../../services/matchingDrafts";
+import { useState } from "react";
+import { emptyIfBlank, place, slots, stableOrder } from "../answerState";
 
-function shuffleIndices(length) {
-  const indices = Array.from({ length }, (_, i) => i);
-  for (let i = indices.length - 1; i > 0; i--) {
-    const j = Math.floor(Math.random() * (i + 1));
-    [indices[i], indices[j]] = [indices[j], indices[i]];
-  }
-  return indices;
-}
+export default function ClozeQuestion({ question, value, onChange, locked }) {
+  const { segments = [], bank = [] } = question.payload ?? {};
+  const picks = slots(question, value);
+  const [active, setActive] = useState(() => picks.indexOf(null));
+  const [order] = useState(() => stableOrder(question.id, bank.length));
+  const current = locked ? -1 : active;
 
-// Values always index the authoritative saved bank. Boss retains its parent-owned
-// draft/confirmation lifecycle and only shuffles the display order locally.
-export default function ClozeQuestion({ question, selected, locked, onSelect, draftMode = false, clozeInteraction = null }) {
-  const segments = question.payload?.segments ?? [];
-  const bank = question.payload?.bank ?? [];
-  const numBlanks = Math.max(0, segments.length - 1);
-  const valid = picks => validMatchingPicks(picks, numBlanks, bank.length);
-  const [state, setState] = useState(() => ({
-    choices: valid(selected) ? [...selected] : valid(clozeInteraction?.initialDraft) ? [...clozeInteraction.initialDraft] : Array(numBlanks).fill(null),
-    held: null,
-    message: "",
-  }));
-  const current = useRef(state);
-  const confirming = useRef(false);
-  const [pending, setPending] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
-  const [displayOrder] = useState(() => draftMode ? shuffleIndices(bank.length) : Array.from({ length: bank.length }, (_, i) => i));
-  const blocked = locked || pending;
-  const update = next => { current.current = next; setState(next); };
-  const change = (choices, message) => {
-    update({ choices, held: null, message });
-    setSaveFailed(false);
-    if (draftMode) onSelect([...choices]);
-    else clozeInteraction?.onDraftChange?.([...choices]);
+  const choose = (word) => {
+    if (current < 0) return;
+    const next = place(picks, current, word);
+    onChange(next);
+    const after = next.findIndex((pick, i) => pick === null && i > current);
+    setActive(after >= 0 ? after : next.indexOf(null));
   };
-  const tapWord = index => {
-    const previous = current.current;
-    if (blocked || confirming.current || previous.choices.includes(index)) return;
-    if (previous.held?.kind === "blank") {
-      const choices = [...previous.choices];
-      choices[previous.held.index] = index;
-      change(choices, `Đã điền ô ${previous.held.index + 1}: ${bank[index]}.`);
-    } else {
-      const cancelling = previous.held?.kind === "word" && previous.held.index === index;
-      update({ ...previous, held: cancelling ? null : { kind: "word", index }, message: cancelling ? `Đã bỏ chọn thẻ ${bank[index]}.` : `Đang chọn thẻ ${bank[index]}. Chọn ô cần điền.` });
-    }
-  };
-  const tapBlank = index => {
-    const previous = current.current;
-    if (blocked || confirming.current) return;
-    if (previous.held?.kind === "word") {
-      // Recheck current ownership to make repeated/rapid events harmless.
-      if (previous.choices.includes(previous.held.index)) return;
-      const choices = [...previous.choices]; choices[index] = previous.held.index;
-      change(choices, `Đã điền ô ${index + 1}: ${bank[previous.held.index]}.`);
-    } else if (previous.choices[index] !== null) {
-      const choices = [...previous.choices]; choices[index] = null;
-      change(choices, `Đã xóa ô ${index + 1}. Thẻ đã trở lại ngân hàng từ.`);
-    } else {
-      update({ ...previous, held: { kind: "blank", index }, message: `Đang chọn ô ${index + 1}. Chọn thẻ phù hợp.` });
-    }
-  };
-  const complete = numBlanks > 0 && valid(state.choices) && state.choices.every(n => n !== null);
-  const confirm = async () => {
-    if (blocked || confirming.current || !complete) return;
-    confirming.current = true; setPending(true); setSaveFailed(false);
-    try {
-      const saved = await onSelect([...current.current.choices]);
-      if (saved === false) setSaveFailed(true);
-    } catch {
-      setSaveFailed(true);
-    } finally { confirming.current = false; setPending(false); }
-  };
+  const clear = () => { onChange(emptyIfBlank(place(picks, current, null))); };
+
   return (
     <div className="quiz-question">
       <h2 className="quiz-prompt">{question.prompt}</h2>
-      <p className="quiz-instructions">Chọn thẻ rồi chọn ô cần điền, hoặc chọn ô trước. Chạm ô đã điền để xóa; chọn thẻ khác rồi chạm ô để đổi.</p>
-      {!draftMode && <p className="quiz-rule">Mỗi đoạn tính là 1 câu. Em cần điền đúng tất cả các ô để được tính đúng. Chốt đáp án để lưu; nộp bài mới chấm điểm.</p>}
-
+      <p className="quiz-instructions" role="status">
+        {current >= 0 ? `Đang điền ô ${current + 1}. Chọn một từ bên dưới.` : locked ? "" : "Đã điền xong. Chạm vào ô để đổi từ."}
+        <span className="quiz-count">{picks.filter((pick) => pick !== null).length}/{picks.length} ô</span>
+      </p>
       <p className="quiz-cloze-passage">
-        {segments.map((segment, i) => <span key={i}>{segment}{i < numBlanks && <button
-          type="button" key={`blank-${i}`} data-cloze-blank={i} disabled={blocked}
-          onClick={event => { if (event.detail < 2) tapBlank(i); }}
-          aria-label={`Chỗ trống số ${i + 1}: ${state.choices[i] === null ? "chưa điền" : bank[state.choices[i]]}`}
-          aria-pressed={!blocked && state.held?.kind === "blank" && state.held.index === i}
-          className={`mx-1 inline-block min-h-11 min-w-[96px] max-w-full break-words rounded-lg border px-3 py-1 text-center font-bold align-middle transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${state.held?.kind === "blank" && state.held.index === i ? "border-selected bg-selected-soft text-selected" : state.choices[i] !== null ? "border-line bg-selected-soft text-selected" : "border-line bg-surface-muted text-muted hover:border-line"}`}>
-          {state.choices[i] === null ? "…" : bank[state.choices[i]]}
+        {segments.map((segment, i) => <span key={i}>{segment}{i < picks.length && <button type="button" data-cloze-blank={i} disabled={locked}
+          className="quiz-slot quiz-slot--button" data-filled={picks[i] !== null} aria-pressed={i === current} onClick={() => setActive(i)}
+          aria-label={`Ô trống ${i + 1}: ${picks[i] === null ? "chưa điền" : bank[picks[i]]}`}>
+          {picks[i] === null ? i + 1 : bank[picks[i]]}
         </button>}</span>)}
       </p>
-
-      <div className="mt-6">
-        <p className="font-sans text-sm text-selected mb-3">Ngân hàng từ · mỗi thẻ dùng một lần</p>
-        <div className="flex flex-wrap gap-2.5">
-          {displayOrder.map(index => {
-            const used = state.choices.includes(index);
-            const held = state.held?.kind === "word" && state.held.index === index;
-            return <button key={index} type="button" data-cloze-token={index} disabled={blocked || used}
-              onClick={event => { if (event.detail < 2) tapWord(index); }} aria-pressed={held && !blocked}
-              aria-label={`${bank[index]}${used ? `, đang ở ô ${state.choices.indexOf(index) + 1}` : ""}`}
-              className={`min-h-11 min-w-11 max-w-full break-words rounded-xl border px-4 py-2 font-bold transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${used ? "border-line bg-surface-muted text-muted line-through cursor-not-allowed" : held ? "border-line bg-selected-soft text-selected" : "border-line bg-surface-muted text-ink hover:border-line hover:bg-selected-soft"}`}>
-              {bank[index]}
-            </button>;
-          })}
-        </div>
-      </div>
-      <div className="mt-5 space-y-3">
-        <p role="status" aria-live="polite" className="quiz-status text-sm text-ink">
-          {pending ? "Đang lưu đáp án..." : locked ? "Đã chốt đáp án." : `${state.message} ${state.choices.filter(n => n !== null).length}/${numBlanks} ô đã điền.${complete ? " Sẵn sàng. Em vẫn có thể sửa trước khi chốt." : ""}`}
-        </p>
-        {!draftMode && <>
-          {clozeInteraction?.storageWarning && <p role="alert" className="text-sm text-error">Không thể lưu nháp trên trình duyệt này. Đừng đóng trang trước khi chốt đáp án.</p>}
-          {saveFailed && !locked && <p role="alert" className="text-sm text-error">Chưa lưu được đáp án. Các lựa chọn vẫn được giữ. Em có thể thử lưu lại.</p>}
-          {(!locked || pending) && <Button type="button" className="min-h-11 min-w-11" onClick={confirm} disabled={!complete || blocked}>{pending ? "Đang lưu..." : saveFailed ? "Thử lưu lại" : "Chốt đáp án"}</Button>}
-          {locked && !pending && <p className="quiz-status text-sm text-ink">Bài sẽ được chấm khi em nộp bài.</p>}
-        </>}
+      <div className="quiz-bank" role="group" aria-label="Các từ để điền, mỗi từ dùng một lần">
+        {order.map((i) => {
+          const owner = picks.indexOf(i);
+          return <button key={i} type="button" className="quiz-word" data-cloze-token={i} data-used={owner >= 0} disabled={locked || current < 0}
+            aria-pressed={current >= 0 && owner === current} aria-label={`${bank[i]}${owner >= 0 ? `, đang ở ô ${owner + 1}` : ""}`} onClick={() => choose(i)}>
+            <span>{bank[i]}</span>{owner >= 0 && <small aria-hidden="true">ô {owner + 1}</small>}
+          </button>;
+        })}
+        <button type="button" className="quiz-text-button" disabled={current < 0 || picks[current] === null} onClick={clear}>Bỏ từ ở ô này</button>
       </div>
     </div>
   );
