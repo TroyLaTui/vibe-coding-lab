@@ -26,6 +26,8 @@ services:
       DATABASE_URL: postgresql://postgres:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in the server .env file}@db:5432/todo_app
       JWT_SECRET: ${JWT_SECRET:?Set JWT_SECRET in the server .env file}
       GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+      # 2 when the host nginx serves HTTPS in front of the frontend container (see vps-https.sh).
+      TRUST_PROXY_HOPS: ${TRUST_PROXY_HOPS:-1}
     depends_on:
       db:
         condition: service_healthy

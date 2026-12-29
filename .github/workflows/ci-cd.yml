@@ -97,4 +97,4 @@ jobs:
           # scripts/deploy/vps-deploy.sh backs up the database, updates the checkout, rebuilds,
           # waits for migrations and opens the Shop once. It never prints secret values.
           SSHPASS="$DEPLOY_PASSWORD" sshpass -e ssh -o StrictHostKeyChecking=accept-new -o PreferredAuthentications=password -o PubkeyAuthentication=no \
-            "$DEPLOY_USER@$DEPLOY_HOST" "bash -s -- $(printf '%q' "$DEPLOY_PATH")" < scripts/deploy/vps-deploy.sh
+            "$DEPLOY_USER@$DEPLOY_HOST" "f=\$(mktemp) && cat > \"\$f\" && bash \"\$f\" $(printf '%q' "$DEPLOY_PATH"); s=\$?; rm -f \"\$f\"; exit \$s" < scripts/deploy/vps-deploy.sh
