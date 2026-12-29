@@ -61,6 +61,13 @@ if ! env_has POSTGRES_PASSWORD; then
   env_set POSTGRES_PASSWORD "$(openssl rand -hex 32)"; echo "New POSTGRES_PASSWORD generated for an empty database"
 fi
 env_has JWT_SECRET || { env_set JWT_SECRET "$(openssl rand -hex 32)"; echo "New JWT_SECRET generated"; }
+# Google sign-in needs the same public client ID in the frontend build and the backend.
+if ! env_has GOOGLE_CLIENT_ID && env_has VITE_GOOGLE_CLIENT_ID; then
+  env_set GOOGLE_CLIENT_ID "$(env_get VITE_GOOGLE_CLIENT_ID)"; echo "GOOGLE_CLIENT_ID copied from VITE_GOOGLE_CLIENT_ID"
+fi
+if [ "$(env_get GOOGLE_CLIENT_ID)" != "$(env_get VITE_GOOGLE_CLIENT_ID)" ]; then
+  echo "Warning: GOOGLE_CLIENT_ID and VITE_GOOGLE_CLIENT_ID differ, so Google sign-in will fail."
+fi
 # Until a reverse proxy serves HTTPS for the app, listen on the server only: the app requires HTTPS.
 env_has FRONTEND_PORT || { env_set FRONTEND_PORT 127.0.0.1:5003; echo "Frontend bound to 127.0.0.1:5003"; }
 
