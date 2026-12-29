@@ -31,7 +31,7 @@ ADMINER_PORT=18080
 
 The workflow in `.github/workflows/ci-cd.yml` runs on pull requests to `master` and pushes to `master`. CI installs dependencies, parses all frontend JS/JSX source, type-checks the backend without emitting build files, and runs frontend and backend tests. CI does not build production bundles or Docker images.
 
-After CI passes on a push to `master`, CD connects to the VPS over SSH, runs `git pull --ff-only origin master` in the deployment directory, then runs `docker compose up -d --build`.
+The deploy job runs only when started by hand (Actions → CI and deploy → Run workflow on `master`), after the checks pass. It sends `scripts/deploy/vps-deploy.sh` to the VPS over SSH. The script backs up the database to `/opt/vibe-coding-lab-backups` (last 10 kept), moves the checkout to `origin/master`, rebuilds and restarts the Compose project, waits for migrations, opens the Shop once and checks that the API answers. Hand edits to `docker-compose.yml` on the server are kept with `git stash`, and the database password they held is copied into `.env` first. Until a reverse proxy serves HTTPS, the frontend listens on `127.0.0.1:5003` only, because the app accepts logins over HTTPS only.
 
 Recommended VPS setup: create a dedicated Linux account named `deploy`, check out this repository at `/opt/vibe-coding-lab`, and allow that account to run Docker Compose. The account needs write access to the checkout so `git pull` can update it. Use a strong unique SSH password and keep it only in GitHub Actions Secrets.
 
