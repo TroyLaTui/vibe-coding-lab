@@ -18,7 +18,7 @@ function ChoiceList({ choices, selected, correct }) {
             <span className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-sans text-sm font-bold ${right ? "bg-success text-white" : chosen ? "bg-error-soft text-ink" : "bg-selected-soft text-accent"}`}>{LETTERS[i] ?? i + 1}</span>
             <span className="min-w-0 flex-1 break-words font-semibold text-ink">{choice}</span>
             <span className="flex shrink-0 flex-col gap-1 text-right font-sans text-sm font-bold  ">
-              {chosen && <span className={right ? "text-success" : "text-error"}>Bạn chọn</span>}
+              {chosen && <span className={right ? "text-success" : "text-error"}>Em chọn</span>}
               {right && <span className="text-success">Đáp án đúng</span>}
             </span>
           </li>
@@ -75,7 +75,8 @@ export default function AnswerReviewQuestion({ question }) {
       </div>
       <h2 className="mt-4 font-display text-xl font-bold leading-snug text-ink sm:text-2xl">{question.prompt}</h2>
       <QuestionMaterial question={question} />
-      <div className="mt-6 grid gap-3 sm:grid-cols-2">
+      {/* Choice lists already mark both answers. */}
+      {!["MULTIPLE_CHOICE", "TRUE_FALSE_NOT_GIVEN"].includes(question.type) && <div className="mt-6 grid gap-3 sm:grid-cols-2">
         <div className={`rounded-xl border p-4 ${review.isCorrect ? "border-success bg-success-soft" : "border-error bg-error-soft"}`}>
           <h3 className="font-sans text-sm font-bold  r text-muted">Câu trả lời của em</h3>
           <p className="mt-2 break-words font-semibold text-ink">{describeAnswer(question, question.answer)}</p>
@@ -87,7 +88,8 @@ export default function AnswerReviewQuestion({ question }) {
             <p className="mt-2 text-sm text-ink">Các cách viết được chấp nhận: {review.acceptedAnswers.join(" / ")}</p>
           )}
         </div>
-      </div>
+      </div>}
+      {question.answer === null && <p className="mt-4 text-error">Em đã bỏ trống câu này.</p>}
       <section className="mt-4 rounded-xl border border-line bg-selected-soft p-4" aria-label="Giải thích ngữ pháp">
         <h3 className="font-sans text-sm font-bold  r text-accent">Vì sao?</h3>
         <p className="mt-2 whitespace-pre-line leading-relaxed text-ink">{explanation}</p>

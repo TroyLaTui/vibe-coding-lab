@@ -122,7 +122,7 @@ test("maps 503, conflicts, permission failures and validation without exposing s
     return Response.json(body, { status });
   });
   for (const [status, message] of [
-    [503, "Cửa hàng đang được chuẩn bị"], [409, /Thông tin quà đã đổi/],
+    [503, /Cửa hàng chưa được bật/], [409, /Thông tin quà đã đổi/],
     [403, "Bạn không có quyền dùng Cửa hàng."], [400, "Hãy kiểm tra các trường vừa nhập."],
   ]) {
     await assert.rejects(service.getShopItems(), error => {
@@ -145,7 +145,7 @@ test("shows a friendly network failure and avoids treating generic 503s as a con
   });
   const preparing = renderToStaticMarkup(createElement(ShopError, { error: { status: 503, code: "SHOP_NOT_CONFIGURED" }, retry() {} }));
   assert.match(preparing, /role="status"/);
-  assert.match(preparing, /Cửa hàng đang được chuẩn bị/);
+  assert.match(preparing, /Cửa hàng chưa được bật/);
   assert.match(preparing, /Thử lại/);
   assert.equal(renderToStaticMarkup(createElement(ShopError, { error: null })), "");
   const generic = renderToStaticMarkup(createElement(ShopError, { error: { status: 503, message: "Bảo trì" }, variant: "dialog" }));
@@ -171,12 +171,12 @@ test("renders catalog titles and descriptions as text and excludes private price
   const markup = renderToStaticMarkup(createElement(Card, { item, coins: 10, remaining: 1, onRequest() {} }));
   assert.match(markup, /&lt;strong&gt;Bộ sách/);
   assert.match(markup, /&lt;img src=x onerror=foo&gt;/);
-  assert.match(markup, /Đủ Đô la Đạt/);
+  assert.match(markup, /Đủ Coin/);
   assert.doesNotMatch(markup, /<img|VND|10\.000|disabled=""/);
   const insufficient = renderToStaticMarkup(createElement(Card, {
     item: { ...item, emoji: null, iconKey: "book" }, coins: 5, remaining: 1, onRequest() {},
   }));
-  assert.match(insufficient, /Chưa đủ Đô la Đạt/);
+  assert.match(insufficient, /Chưa đủ Coin/);
   assert.match(insufficient, /disabled=""/);
 });
 
@@ -189,7 +189,7 @@ test("shows cancel only for pending history and hides VND and admin reasons even
   assert.match(markup, /Đã trao/);
   assert.match(markup, /Trang sau/);
   assert.doesNotMatch(markup, /VND|50\.000|10\.000|onerror/);
-  assert.match(render([]), /Bạn chưa có yêu cầu đổi quà nào/);
+  assert.match(render([]), /Em chưa có yêu cầu đổi quà nào/);
 });
 
 test("guards navigation by audience and selects only valid admin transitions", () => {
@@ -255,7 +255,7 @@ test("gives every documented Shop domain failure a stable message", () => {
     assert.notEqual(result, "private server diagnostics", code);
   }
   assert.equal(service.shopErrorMessage({ status: 500, message: "private server diagnostics" }),
-    "Máy chủ đang bận. Hãy thử lại sau nhé.");
+    "Máy chủ gặp lỗi khi xử lý yêu cầu. Hãy thử lại sau nhé.");
 });
 
 test("loads an existing icon offer without inventing an emoji and keeps its inactive flag", () => {

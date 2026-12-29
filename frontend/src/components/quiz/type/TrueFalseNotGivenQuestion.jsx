@@ -1,97 +1,24 @@
-import { useRef, useState } from "react";
-import Button from "../../ui/Button";
-
-/* ============================================================
-   TRUE_FALSE_NOT_GIVEN — payload: { passage: string, statement: string }
-   answer gửi lên: string — "TRUE" | "FALSE" | "NOT_GIVEN"
-   (đúng 3 giá trị này, khớp correctAnswer trong DB).
-   ============================================================ */
-
 const OPTIONS = [
-  { value: "TRUE", label: "TRUE", sub: "Đúng" },
-  { value: "FALSE", label: "FALSE", sub: "Sai" },
-  { value: "NOT_GIVEN", label: "NOT GIVEN", sub: "Không đề cập" },
+  { value: "TRUE", label: "TRUE", sub: "Đúng với bài" },
+  { value: "FALSE", label: "FALSE", sub: "Trái với bài" },
+  { value: "NOT_GIVEN", label: "NOT GIVEN", sub: "Bài không nói" },
 ];
 
-export default function TrueFalseNotGivenQuestion({ question, selected, locked, onSelect, feedback = null, draftMode = false, trueFalseInteraction = null }) {
-  const passage = question.payload?.passage ?? "";
-  const statement = question.payload?.statement ?? "";
-  const valid = value => OPTIONS.some(option => option.value === value);
-  const [choice, setChoice] = useState(() => valid(selected) ? selected : valid(trueFalseInteraction?.initialDraft) ? trueFalseInteraction.initialDraft : null);
-  const current = useRef(choice);
-  const confirming = useRef(false);
-  const [pending, setPending] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
-  const displayed = draftMode || (locked && valid(selected)) ? selected : choice;
-  const blocked = locked || pending;
-  const choose = value => {
-    if (blocked || confirming.current) return;
-    if (draftMode) { onSelect(value); return; }
-    current.current = value; setChoice(value); setSaveFailed(false);
-    trueFalseInteraction?.onDraftChange?.(value);
-  };
-  const confirm = async () => {
-    if (blocked || confirming.current || !valid(current.current)) return;
-    confirming.current = true; setPending(true); setSaveFailed(false);
-    try { if (await onSelect(current.current) === false) setSaveFailed(true); }
-    catch { setSaveFailed(true); }
-    finally { confirming.current = false; setPending(false); }
-  };
-
+export default function TrueFalseNotGivenQuestion({ question, value, onChange, locked }) {
+  const { passage = "", statement = "" } = question.payload ?? {};
   return (
     <div className="quiz-question">
-      <h2 className="quiz-prompt">
-        {question.prompt}
-      </h2>
-      {!draftMode && <div className="quiz-rule">
-        <p>TRUE: bài xác nhận nhận định. FALSE: bài nêu thông tin trái với nhận định. NOT GIVEN: bài chưa đủ thông tin để xác nhận hoặc phủ nhận.</p>
-        <p className="mt-2">Chỉ dùng thông tin trong bài. Mỗi nhận định tính 1 câu; chọn đúng nhãn mới được điểm. Em có thể đổi lựa chọn trước khi chốt. Chốt để lưu; nộp đủ 10 câu mới chấm điểm và xét thưởng.</p>
-      </div>}
-
-      <blockquote className="quiz-passage">
-        “{passage}”
-      </blockquote>
-
-      <p className="mt-4 text-base sm:text-lg font-semibold text-ink">
-        Nhận định: <span className="text-selected">“{statement}”</span>
-      </p>
-
-      <div className="quiz-tf-options">
-        {OPTIONS.map((opt) => {
-          const isSelected = displayed === opt.value;
-          const answerResult = feedback && opt.value === feedback.correctAnswer ? "correct" : feedback && isSelected && !feedback.isCorrect ? "incorrect" : null;
-          const stateClass = isSelected
-            ? "quiz-option quiz-option--selected"
-            : "quiz-option";
-
-          return (
-            <button
-              key={opt.value}
-              type="button"
-              disabled={blocked}
-              aria-pressed={isSelected}
-              data-true-false-option={opt.value}
-              data-selected={isSelected}
-              data-answer-result={answerResult || undefined}
-              onClick={() => choose(opt.value)}
-              className={`min-h-11 min-w-11 rounded-xl border px-4 py-3.5 text-center font-bold transition-all duration-200 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus ${stateClass}`}
-            >
-              <span className="block font-sans text-sm">{opt.label}</span>
-              <span className="block text-sm font-medium opacity-70">{opt.sub}</span>
-              {answerResult && <span className="answer-verdict" aria-label={answerResult === "correct" ? "Đáp án đúng" : "Đáp án chưa đúng"}>{answerResult === "correct" ? "✓" : "×"}</span>}
-            </button>
-          );
-        })}
+      <h2 className="quiz-prompt">{question.prompt}</h2>
+      <blockquote className="quiz-passage">{passage}</blockquote>
+      <p className="quiz-statement" id={`statement-${question.id}`}><span>Nhận định</span> {statement}</p>
+      <div className="quiz-tf-options" role="group" aria-labelledby={`statement-${question.id}`}>
+        {OPTIONS.map((option) => (
+          <button key={option.value} type="button" disabled={locked} aria-pressed={value === option.value} data-true-false-option={option.value}
+            onClick={() => onChange(option.value)} className={`quiz-option ${value === option.value ? "quiz-option--selected" : ""}`}>
+            <strong>{option.label}</strong><small>{option.sub}</small>
+          </button>
+        ))}
       </div>
-      {!draftMode && <div className="mt-5 space-y-3">
-        <p role="status" aria-live="polite" className="quiz-status text-sm text-ink">{pending ? "Đang lưu đáp án..." : locked ? "Đã chốt đáp án. Bài sẽ được chấm khi em nộp bài." : valid(choice) ? "Đã chọn nháp. Em vẫn có thể đổi trước khi chốt." : "Chọn một nhãn cho nhận định."}</p>
-        {trueFalseInteraction?.storageWarning && <p role="alert" className="text-sm text-error">Không thể lưu nháp trên trình duyệt này. Đừng đóng trang trước khi chốt đáp án.</p>}
-        {saveFailed && !locked && <p role="alert" className="text-sm text-error">Chưa lưu được đáp án. Lựa chọn vẫn được giữ. Em có thể thử lưu lại.</p>}
-        {(!locked || pending) && <div className="flex flex-wrap gap-3">
-          <Button type="button" className="min-h-11 min-w-11" disabled={blocked || !valid(choice)} onClick={confirm}>{pending ? "Đang lưu..." : saveFailed ? "Thử lưu lại" : "Chốt đáp án"}</Button>
-          <Button type="button" variant="ghost" className="min-h-11 min-w-11" disabled={blocked || !valid(choice)} onClick={() => choose(null)}>Bỏ lựa chọn</Button>
-        </div>}
-      </div>}
     </div>
   );
 }

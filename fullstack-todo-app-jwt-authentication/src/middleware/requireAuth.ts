@@ -1,6 +1,7 @@
 import { NextFunction, Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
+import { JWT_ALGORITHM } from '../config/authConfig';
 import { Role } from '@prisma/client';
 
 export function requireAuth(req: Request, res: Response, next: NextFunction) {
@@ -11,7 +12,7 @@ export function requireAuth(req: Request, res: Response, next: NextFunction) {
   }
 
   try {
-    const decoded = jwt.verify(token, env.JWT_SECRET) as { sub: string; email: string; role: Role };
+    const decoded = jwt.verify(token, env.JWT_SECRET, { algorithms: [JWT_ALGORITHM] }) as { sub: string; email: string; role: Role };
     req.user = { id: decoded.sub, email: decoded.email, role: decoded.role };
     return next();
   } catch (error) {

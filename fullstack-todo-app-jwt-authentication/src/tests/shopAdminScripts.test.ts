@@ -12,6 +12,9 @@ const { applyShopPolicy } = require(policyScript) as {
 const { seedShopSamples } = require(seedScript) as {
   seedShopSamples(db: PrismaClient): Promise<{ created: number; skipped: number }>;
 };
+const { seedShopCatalog } = require(resolve(root, 'scripts/admin/seed-shop-catalog.cjs')) as {
+  seedShopCatalog(db: PrismaClient): Promise<{ policyCreated: boolean; created: number; skipped: number }>;
+};
 const policy = {
   coinsPer1000Vnd: 1,
   tiers: [
@@ -43,7 +46,7 @@ beforeEach(async () => {
 
 afterEach(async () => {
   if (!database) return;
-  await prisma.shopItem.deleteMany({ where: { sampleKey: { startsWith: 'shop-sample-' } } });
+  await prisma.shopItem.deleteMany({ where: { sampleKey: { not: null } } });
   await prisma.shopTierPolicy.deleteMany();
   await prisma.shopSettings.deleteMany();
 });
@@ -108,4 +111,16 @@ it('changes active offers and rolls everything back if the new bounds exclude on
   expect(await prisma.shopSettings.findUnique({ where: { id: 1 } })).toMatchObject({ coinsPer1000Vnd: 2 });
   expect(await prisma.shopTierPolicy.findUnique({ where: { tier: 'WEEK' } })).toMatchObject({ minVnd: 10000 });
   expect(await prisma.shopItem.findUnique({ where: { id: target.id } })).toMatchObject({ version: 1, priceCoins: 20 });
+});
+
+it('opens the Shop with the real catalog once and never overwrites later edits', async () => {
+  const first = await seedShopCatalog(prisma);
+  expect(first).toMatchObject({ policyCreated: true, skipped: 0 });
+  const items = await prisma.shopItem.findMany({ where: { sampleKey: { startsWith: 'shop-catalog-' } } });
+  expect(items).toHaveLength(first.created);
+  expect(new Set(items.map(item => item.tier)).size).toBe(4);
+  for (const item of items) expect(item).toMatchObject({ active: true, priceCoins: Math.ceil(item.priceVnd * 2 / 1000) });
+  await prisma.shopItem.update({ where: { id: items[0].id }, data: { active: false, title: 'Đã sửa' } });
+  expect(await seedShopCatalog(prisma)).toEqual({ policyCreated: false, created: 0, skipped: first.created });
+  expect(await prisma.shopItem.findUnique({ where: { id: items[0].id } })).toMatchObject({ active: false, title: 'Đã sửa' });
 });

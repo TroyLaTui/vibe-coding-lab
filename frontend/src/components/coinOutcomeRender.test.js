@@ -30,12 +30,13 @@ test('Level and Boss result screens display the exact awarded Coin', () => {
   assert.match(level(0, 'ALREADY_CLAIMED'), /\+0/);
   assert.match(level(10, 'FIRST_PERFECT'), /\+10/);
   const BossResult = loadComponent('./boss/BossResult.jsx');
-  const boss = coinAwarded => renderToStaticMarkup(React.createElement(BossResult, {
-    boss: { name: 'Guardian' }, result: { passed: true, stars: 3, score: 10,
-      coinAwarded, coinReason: coinAwarded ? 'FIRST_PERFECT' : 'ALREADY_CLAIMED' },
+  const boss = (coinAwarded, endReason = 'SUBMITTED') => renderToStaticMarkup(React.createElement(BossResult, {
+    boss: { name: 'Guardian', passThreshold: 7 }, attempt: { endReason, result: { passed: true, stars: 3, correctCount: 10, total: 10,
+      coinAwarded, coinReason: coinAwarded ? 'FIRST_PERFECT' : 'ALREADY_CLAIMED' } },
   }));
-  assert.match(boss(0), /\+0 Coin/);
-  assert.match(boss(60), /\+60 Coin/);
+  assert.match(boss(0), /<dt>Coin<\/dt><dd>\+0</);
+  assert.match(boss(60), /<dt>Coin<\/dt><dd>\+60</);
+  assert.match(boss(60, 'TIMEOUT'), /Hết giờ, bài đã tự nộp/);
 });
 
 test('completed fill review shows the accepted contraction and keeps the submitted wording', () => {

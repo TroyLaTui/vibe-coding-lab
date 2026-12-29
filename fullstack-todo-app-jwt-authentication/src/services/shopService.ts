@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { Prisma, Role, ShopItem, ShopRedemption, ShopRedemptionStatus, ShopTier } from '@prisma/client';
 import { z } from 'zod';
+import { CURRENCY_NAME } from '../config/currency';
 import { prisma } from '../config/prisma';
 import { shopItemCreateInput, shopItemEditInput, shopRequestInput } from '../validators/shopValidators';
 import { shopPeriodKeys, shopTiers } from './shopPeriods';
@@ -145,7 +146,7 @@ export class ShopService {
         where: { id: userId, coinBalance: { gte: item.priceCoins } },
         data: { coinBalance: { decrement: item.priceCoins } },
       });
-      if (charged.count !== 1) throw new ShopError(409, 'SHOP_INSUFFICIENT_COINS', 'Bạn chưa đủ Đô la Đạt.');
+      if (charged.count !== 1) throw new ShopError(409, 'SHOP_INSUFFICIENT_COINS', `Bạn chưa đủ ${CURRENCY_NAME}.`);
 
       const id = randomUUID();
       const spendRewardKey = 'SHOP:' + id;
@@ -278,7 +279,7 @@ export class ShopService {
       if (refundRewardKey) {
         await tx.coinTransaction.create({ data: {
           userId: target.userId, amount: current.coinsSpent, source: 'SHOP_REFUND',
-          rewardKey: refundRewardKey, referenceId: id, reason: 'Hoàn Đô la Đạt đổi quà',
+          rewardKey: refundRewardKey, referenceId: id, reason: `Hoàn ${CURRENCY_NAME} đổi quà`,
         } });
         await tx.user.update({ where: { id: target.userId }, data: { coinBalance: { increment: current.coinsSpent } } });
       }

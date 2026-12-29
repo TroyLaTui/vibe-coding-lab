@@ -12,10 +12,11 @@ const handle = (action: (actor: Actor, req: Request) => Promise<unknown>, status
       res.status(status).json(await action(req.user!, req));
     } catch (error) {
       if (error instanceof ZodError) {
-        return res.status(400).json({ message: 'Invalid question request.', errors: error.flatten().fieldErrors });
+        return res.status(400).json({ message: 'Hãy kiểm tra lại câu hỏi.', errors: error.flatten().fieldErrors,
+          issues: error.issues.map(issue => ({ path: issue.path.filter(part => part !== 'question').join('.'), message: issue.message })) });
       }
       if (error instanceof questions.QuestionAuthoringError) {
-        return res.status(error.status).json({ message: error.message });
+        return res.status(error.status).json({ message: error.message, ...(error.issues ? { issues: error.issues } : {}) });
       }
       next(error);
     }
@@ -26,6 +27,9 @@ export const detail = handle((actor, req) => questions.getQuestion(actor, questi
 export const create = handle((actor, req) => questions.createQuestion(actor, createQuestionSchema.parse(req.body)), 201);
 export const edit = handle((actor, req) => questions.editQuestion(actor, questionId(req), editQuestionSchema.parse(req.body)));
 export const submit = handle((actor, req) => questions.submitQuestion(actor, questionId(req), versionSchema.parse(req.body).version));
+export const publishOwn = handle((actor, req) => questions.publishOwnQuestion(actor, questionId(req), versionSchema.parse(req.body).version));
+export const retire = handle((actor, req) => questions.retireOwnQuestion(actor, questionId(req), versionSchema.parse(req.body).version));
+export const topics = handle(actor => questions.listTopics(actor));
 export const publish = handle((actor, req) => questions.publishQuestion(actor, questionId(req), versionSchema.parse(req.body).version));
 export const reject = handle((actor, req) => {
   const { version, reason } = rejectQuestionSchema.parse(req.body);

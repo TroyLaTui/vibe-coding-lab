@@ -2,7 +2,7 @@ import { useEffect, useRef } from "react";
 import { NavLink, useLocation } from "react-router-dom";
 
 import { useAuth } from "../../hooks/useAuth";
-import { displayName } from "./PageShell";
+import { useProfile } from "../../hooks/useProfile";
 import BrandLogo from "../ui/BrandLogo";
 import { canAccessQuestions } from "../teacher/QuestionAccess";
 
@@ -11,13 +11,16 @@ const PRIMARY = [
   { to: "/tenses", label: "Học tập", icon: "book" },
   { to: "/leaderboard", label: "Bảng xếp hạng", icon: "trophy" },
 ];
-const UPCOMING = [
-  { label: "Chế độ Chiến", icon: "shield" },
-];
+const ASSIGNMENTS = { to: "/assignments", label: "Bài được giao", icon: "clipboard" };
 const SHOP = { to: "/shop", label: "Cửa hàng", icon: "shop" };
 const SHOP_ADMIN = { to: "/admin/shop/redemptions", label: "Quản lý Cửa hàng", icon: "shop" };
-const QUESTIONS = { to: "/teacher/questions", label: "Câu hỏi", icon: "pencil" };
+const QUESTIONS = { to: "/teacher/questions", label: "Ngân hàng câu hỏi", icon: "pencil" };
+const TEACHING = [
+  { to: "/teacher/assignments", label: "Giao bài", icon: "clipboard" },
+  { to: "/teacher/classes", label: "Lớp học", icon: "user" },
+];
 const ROLE_LABELS = { TEACHER: "Giáo viên", ADMIN: "Quản trị viên" };
+const PROFILE = { to: "/profile", label: "Hồ sơ", icon: "user" };
 
 function NavIcon({ name }) {
   const paths = {
@@ -25,7 +28,7 @@ function NavIcon({ name }) {
     book: <><path d="M12 6c-3-2-6-2-9-1v14c3-1 6-1 9 1 3-2 6-2 9-1V5c-3-1-6-1-9 1Z" /><path d="M12 6v14" /></>,
     trophy: <><path d="M7 3h10v7a5 5 0 0 1-10 0V3Z" /><path d="M7 5H4v3a4 4 0 0 0 4 4m9-7h3v3a4 4 0 0 1-4 4M12 15v4m-4 2h8" /></>,
     shop: <><path d="M4 9h16v12H4zM3 9l2-6h14l2 6M9 21v-7h6v7" /></>,
-    shield: <><path d="M12 2 20 5v6c0 5-3 9-8 11-5-2-8-6-8-11V5z" /><path d="m9 12 2 2 4-4" /></>,
+    clipboard: <><path d="M8 4H5v17h14V4h-3" /><path d="M8 2h8v4H8zM9 11h6m-6 4h6" /></>,
     user: <><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3-7 8-7s8 3 8 7" /></>,
     pencil: <><path d="m5 15 11-11 4 4L9 19l-5 1z" /><path d="m14 6 4 4" /></>,
     logout: <><path d="M10 3H4v18h6M14 8l5 4-5 4M9 12h10" /></>,
@@ -35,10 +38,13 @@ function NavIcon({ name }) {
 
 function SidebarContents({ onClose, onLogout, pendingShop }) {
   const { user } = useAuth();
+  const { publicName } = useProfile();
   const location = useLocation();
   const learningActive = location.pathname.startsWith("/tenses") || location.pathname.startsWith("/play") || location.pathname === "/levels";
   const items = [...PRIMARY];
+  if (user.role === "STUDENT") items.splice(2, 0, ASSIGNMENTS);
   if (canAccessQuestions(user.role)) items.push(QUESTIONS);
+  if (user.role === "TEACHER") items.push(...TEACHING);
   if (user.role === "STUDENT") items.push(SHOP);
   if (user.role === "ADMIN") items.push(SHOP_ADMIN);
 
@@ -59,7 +65,7 @@ function SidebarContents({ onClose, onLogout, pendingShop }) {
           {items.map((item) => {
             const active = item.to === "/tenses" ? learningActive
               : item === SHOP_ADMIN ? location.pathname.startsWith("/admin/shop/")
-                : item === QUESTIONS ? location.pathname.startsWith(item.to) : location.pathname === item.to;
+                : item === PROFILE || item.to === "/home" ? location.pathname === item.to : location.pathname.startsWith(item.to);
             return <NavLink
               key={item.to}
               to={item.to}
@@ -75,23 +81,14 @@ function SidebarContents({ onClose, onLogout, pendingShop }) {
           })}
         </div>
 
-        <div className="my-6 border-t border-line" />
-        <p className="px-3 pb-2 text-xs font-semibold text-muted">Sắp ra mắt</p>
-        <div className="space-y-1">
-          {UPCOMING.map((item) => (
-            <div key={item.label} className="flex min-h-12 items-center gap-3 rounded-xl px-3 text-sm text-muted" aria-label={`${item.label}, sắp ra mắt`}>
-              <NavIcon name={item.icon} /><span>{item.label}</span>
-            </div>
-          ))}
-        </div>
       </nav>
 
       <div className="border-t border-line px-3 pb-5 pt-4">
-        <div className="mb-3 flex items-center gap-3 rounded-xl px-3 py-2">
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-training-soft font-bold text-accent">{displayName(user).charAt(0).toUpperCase()}</div>
-          <div className="min-w-0"><p className="truncate text-sm font-semibold text-ink">{displayName(user)}</p><p className="text-xs text-muted">{ROLE_LABELS[user.role] ?? "Học viên"}</p></div>
-        </div>
-        <div className="flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm text-muted" aria-label="Hồ sơ, sắp ra mắt"><NavIcon name="user" />Hồ sơ <span className="ml-auto text-xs">Sắp ra mắt</span></div>
+        <NavLink to={PROFILE.to} onClick={onClose} aria-current={location.pathname === PROFILE.to ? "page" : undefined}
+          className={({ isActive }) => `flex min-h-12 items-center gap-3 rounded-xl px-3 py-2 hover:bg-training-soft focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus ${isActive ? "bg-training-soft" : ""}`}>
+          <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full border border-line bg-training-soft font-bold text-accent" aria-hidden="true">{publicName.charAt(0).toUpperCase()}</span>
+          <span className="min-w-0"><span className="block truncate text-sm font-semibold text-ink">{publicName}</span><span className="block text-xs text-muted">{ROLE_LABELS[user.role] ?? "Học viên"} · Xem hồ sơ</span></span>
+        </NavLink>
         <button type="button" onClick={onLogout} className="mt-1 flex min-h-12 w-full items-center gap-3 rounded-xl px-3 text-left text-sm font-semibold text-muted transition-colors hover:bg-training-soft hover:text-ink focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"><NavIcon name="logout" />Đăng xuất</button>
       </div>
     </>

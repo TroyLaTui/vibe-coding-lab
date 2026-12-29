@@ -1,4 +1,5 @@
 import Button from "../ui/Button";
+import { CURRENCY } from "../../config/currency";
 import { formatNumber, formatShopDate, tierLabels } from "./shopModel";
 import { buttonClass, panelClass, ShopError, ShopLoading, ShopPagination, ShopStatus, titleClass } from "./ShopUi";
 
@@ -12,7 +13,7 @@ export default function ShopRedemptionHistory({ resource, page, busy, onCancel, 
       {data.items.map(row => <li key={row.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
         <div className="min-w-0 space-y-1">
           <p className="break-words font-semibold text-ink">{row.itemSnapshot.title}</p>
-          <p className="text-sm text-muted">{tierLabels[row.tier]} · {formatShopDate(row.requestedAt)} · {formatNumber(row.coinsSpent)} Đô la Đạt</p>
+          <p className="text-sm text-muted">{tierLabels[row.tier]} · {formatShopDate(row.requestedAt)} · {formatNumber(row.coinsSpent)} {CURRENCY}</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <ShopStatus status={row.status} />
@@ -20,7 +21,7 @@ export default function ShopRedemptionHistory({ resource, page, busy, onCancel, 
             disabled={loading || busy} onClick={() => onCancel(row)}>Hủy yêu cầu</Button>}
         </div>
       </li>)}
-    </ul> : <p className="text-sm text-muted">Bạn chưa có yêu cầu đổi quà nào.</p>)}
+    </ul> : <p className="text-sm text-muted">Em chưa có yêu cầu đổi quà nào.</p>)}
     <ShopPagination before={page} next={data?.next} disabled={loading || busy} onPrevious={onPrevious} onNext={() => onNext(data.next)} />
   </section>;
 }

@@ -12,15 +12,23 @@ Run commands from the relevant application directory after `npm install`.
 - Backend: `npm test` runs Jest serially; `npm run test:cov` adds a coverage report; `npm run seed` loads Prisma seed data.
 - Frontend: `npm run dev` starts Vite; `npm run build` creates a production bundle; `npm run preview` serves that bundle locally.
 
-Root `npm test` is a placeholder that exits with an error.
+- Frontend: `npm test` runs the `node --test` suites listed in `frontend/package.json`; `node scripts/check-syntax.mjs` is the CI syntax check.
+
+Root `npm test` runs Jest on `validators/` only.
 
 ## Coding Style & Naming Conventions
 
-Follow the surrounding code's two-space indentation and existing import style. Backend code uses TypeScript with strict type checking; frontend code uses JavaScript and JSX. Use PascalCase for React components and classes (`HomePage.jsx`, `LevelService`), camelCase for functions and service modules (`fetchLeaderboard`, `levelService.ts`), and descriptive route or controller names. No repository-wide formatter or lint command is configured; keep edits consistent with nearby files.
+Follow the surrounding code's two-space indentation and existing import style. Backend code uses TypeScript with strict type checking; frontend code uses JavaScript and JSX. Use PascalCase for React components and classes (`DashboardPage.jsx`, `LevelService`), camelCase for functions and service modules (`fetchLeaderboard`, `levelService.ts`), and descriptive route or controller names. No repository-wide formatter or lint command is configured; keep edits consistent with nearby files.
 
 ## Testing Guidelines
 
-Backend tests use Jest, `ts-jest`, and Supertest. Add behavior-focused `*.test.ts` files under backend `src/tests/`, especially for changed routes, services, and repository behavior. Run `npm test` and `npm run build` in the backend after backend changes. No frontend test script or coverage threshold is configured; verify frontend changes with `npm run build` and a local browser check when UI behavior changes.
+Backend tests use Jest, `ts-jest`, and Supertest. Add behavior-focused `*.test.ts` files under backend `src/tests/`, especially for changed routes, services, and repository behavior. Run `npm test` and `npm run build` in the backend after backend changes. Frontend tests are `*.test.js` files run with `node --test`; add new ones to the frontend `test` script, and also verify UI changes with `npm run build` and a local browser check.
+
+Running backend tests locally:
+
+- Integration tests refuse to run unless `DATABASE_URL` points at a database named `todo_app_coin_test_<digits>` on `localhost:5432`. Create one, then run `npx prisma migrate deploy` against it. Never point tests at the real `todo_app`.
+- Export `JWT_SECRET` (any random value) first; without it 5 suites fail.
+- Throw `HttpError` (`src/errors/httpError.ts`) for errors with a known status; `errorHandler` returns `{ code, message }`.
 
 ## Commit & Pull Request Guidelines
 

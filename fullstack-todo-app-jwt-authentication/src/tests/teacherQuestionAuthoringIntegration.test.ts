@@ -240,9 +240,10 @@ it('protects keys before submission and preserves the saved snapshot through rep
   expect(snapshot.correctAnswer).toBe('goes');
   const saved = await request(app).put(`/api/levels/attempts/${start.body.id}/answers`).set('Cookie', session(student))
     .send({ questionId: snapshot.id, answer: 'goes' }).expect(200);
-  expect(saved.body).toEqual({ questionId: snapshot.id, saved: true });
+  expect(saved.body).toMatchObject({ questionId: snapshot.id, saved: true, question: { review: { correctAnswer: 'goes', isCorrect: true } } });
   const resumed = await request(app).get(`/api/levels/attempts/${start.body.id}`).set('Cookie', session(student)).expect(200);
-  expect(JSON.stringify(resumed.body.questions)).not.toMatch(/"(correctAnswer|acceptedAnswers|createdById|reviewNote|status)"/);
+  const unanswered = resumed.body.questions.filter((q: { id: string }) => q.id !== snapshot.id);
+  expect(JSON.stringify(unanswered)).not.toMatch(/"(correctAnswer|acceptedAnswers|createdById|reviewNote|status)"/);
   const remaining = await prisma.levelAttemptQuestion.findMany({
     where: { attemptId: start.body.id, id: { not: snapshot.id } },
   });

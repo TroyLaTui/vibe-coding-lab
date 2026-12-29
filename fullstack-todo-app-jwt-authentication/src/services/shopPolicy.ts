@@ -1,4 +1,5 @@
 import { Prisma, PrismaClient, ShopTier, ShopTierPolicy } from '@prisma/client';
+import { CURRENCY_NAME } from '../config/currency';
 import { shopTiers } from './shopPeriods';
 
 export const maxShopInteger = 2_147_483_647;
@@ -27,7 +28,7 @@ export function shopPriceCoins(priceVnd: number, coinsPer1000Vnd: number): numbe
   }
   const coins = (BigInt(priceVnd) * BigInt(coinsPer1000Vnd) + 999n) / 1000n;
   if (coins > BigInt(maxShopInteger)) {
-    throw new ShopError(400, 'SHOP_PRICE_LIMIT', 'Giá Đô la Đạt vượt giới hạn.');
+    throw new ShopError(400, 'SHOP_PRICE_LIMIT', `Giá ${CURRENCY_NAME} vượt giới hạn.`);
   }
   return Number(coins);
 }

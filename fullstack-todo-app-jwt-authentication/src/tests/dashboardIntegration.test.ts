@@ -206,7 +206,7 @@ describe('Outcomes Dashboard with migrated PostgreSQL', () => {
     expect(await prisma.coinTransaction.count({ where: { userId: learner, source: 'STREAK_FREEZE' } })).toBe(1);
   });
 
-  it('selects week and month totals by XP or seconds and keeps the Coin leaderboard compatible', async () => {
+  it('selects week and month totals by XP or seconds and defaults to weekly XP without a Coin ranking', async () => {
     const service = new LeaderboardService(new LeaderboardRepository(), () => new Date('2026-11-25T01:00:00Z'));
     const today = learningDate(new Date('2026-11-25T01:00:00Z'));
     await prisma.dailyActivity.createMany({
@@ -223,6 +223,8 @@ describe('Outcomes Dashboard with migrated PostgreSQL', () => {
     expect(await service.getPeriodLeaderboard(learner, 'week', 'time')).toMatchObject([{ value: 70 }, { value: 30 }]);
     expect(await service.getPeriodLeaderboard(learner, 'month', 'time')).toMatchObject([{ value: 130 }, { value: 70 }]);
     await prisma.dailyActivity.update({ where: { userId_date: { userId: peer, date: today } }, data: { xp: 90 } });
+    await prisma.user.update({ where: { id: learner }, data: { displayName: 'An' } });
+    await prisma.user.update({ where: { id: peer }, data: { displayName: 'Bình' } });
     expect((await service.getPeriodLeaderboard(learner, 'week', 'xp')).map(row => row.isCurrentUser)).toEqual([true, false]);
     await prisma.dailyActivity.update({ where: { userId_date: { userId: peer, date: today } }, data: { xp: 0, attempts: 0, checkedIn: true } });
     expect(await service.getPeriodLeaderboard(learner, 'week', 'xp')).toHaveLength(1);
@@ -230,10 +232,14 @@ describe('Outcomes Dashboard with migrated PostgreSQL', () => {
     await request(app).get('/api/leaderboard?period=bad&metric=xp').set('Cookie', auth).expect(400);
     const period = await request(app).get('/api/leaderboard?period=month&metric=xp').set('Cookie', auth).expect(200);
     expect(period.headers['cache-control']).toBe('private, no-store');
-    const legacy = await request(app).get('/api/leaderboard').set('Cookie', auth).expect(200);
-    const legacyExplicit = await request(app).get('/api/leaderboard?metric=coin').set('Cookie', auth).expect(200);
-    expect(legacyExplicit.body).toEqual(legacy.body);
-    expect(legacy.body.players).toEqual(expect.arrayContaining([expect.objectContaining({ coins: 0, stars: 0, isCurrentUser: true })]));
+    const byDefault = await request(app).get('/api/leaderboard').set('Cookie', auth).expect(200);
+    const explicit = await request(app).get('/api/leaderboard?period=week&metric=xp').set('Cookie', auth).expect(200);
+    expect(byDefault.body).toEqual(explicit.body);
+    expect(byDefault.body).toMatchObject({ period: 'week', metric: 'xp' });
+    await request(app).get('/api/leaderboard?metric=coin').set('Cookie', auth).expect(400);
+    expect(await service.getPeriodLeaderboard(learner, 'all', 'xp')).toMatchObject([{ value: 185, isCurrentUser: true }]);
+    await prisma.user.update({ where: { id: learner }, data: { isTest: true } });
+    expect(await service.getPeriodLeaderboard(learner, 'all', 'xp')).toEqual([]);
   });
 
   it('changes calendar months at Vietnam midnight and keeps a week crossing a year boundary', async () => {
@@ -261,13 +267,14 @@ describe('Outcomes Dashboard with migrated PostgreSQL', () => {
       userId, date: learningDate(now), attempts: 1, xp: 40,
     })) });
     const ordered = [learner, peer].sort((a, b) => a.localeCompare(b));
+    await prisma.user.updateMany({ where: { id: { in: [learner, peer] } }, data: { displayName: 'Cùng tên' } });
     expect(await service.getPeriodLeaderboard(learner, 'week', 'xp')).toEqual(ordered.map((id, index) => ({
-      rank: index + 1, name: 'same-name', value: 40, isCurrentUser: id === learner,
+      rank: index + 1, name: 'Cùng tên', value: 40, isCurrentUser: id === learner,
     })));
   });
 
   it('rejects incomplete, duplicated and incompatible filters and propagates repository errors', async () => {
-    for (const query of ['period=month', 'metric=xp', 'period=week&metric=coin', 'period=week&period=month&metric=xp', 'metric=coin&other=1']) {
+    for (const query of ['period=year', 'metric=stars', 'period=week&metric=coin', 'period=week&period=month&metric=xp', 'metric=coin&other=1']) {
       await request(app).get(`/api/leaderboard?${query}`).set('Cookie', session()).expect(400);
     }
     const failure = jest.spyOn(LeaderboardRepository.prototype, 'findPeriodTotals').mockRejectedValueOnce(new Error('Query failed'));
@@ -278,26 +285,16 @@ describe('Outcomes Dashboard with migrated PostgreSQL', () => {
     }
   });
 
-  it('protects the standalone leaderboard controller and preserves summed legacy stars', async () => {
+  it('protects the standalone leaderboard controller and never derives a name from the email', async () => {
     const repo = new LeaderboardRepository();
     const direct = express();
     const controller = new LeaderboardController(new LeaderboardService(repo));
     direct.get('/leaderboard', controller.getLeaderboard);
     await request(direct).get('/leaderboard').expect(401);
-    const tense = await prisma.tense.create({
-      data: {
-        code: `DASHBOARD_${randomUUID()}`, name: 'Fixture', order: 999,
-        levels: { create: [1, 2].map(order => ({ order, name: 'Fixture', passScore: 70, coinReward: 0 })) },
-      },
-      include: { levels: { orderBy: { order: 'asc' } } },
-    });
-    try {
-      await prisma.levelProgress.createMany({
-        data: tense.levels.map((level, index) => ({ userId: learner, levelId: level.id, stars: index + 2 })),
-      });
-      expect((await repo.findAllRanked()).find(row => row.id === learner)).toMatchObject({ coinBalance: 0, totalStars: 5 });
-    } finally {
-      await prisma.tense.delete({ where: { id: tense.id } });
-    }
+    await prisma.dailyActivity.create({ data: { userId: learner, date: learningDate(new Date()), attempts: 1, xp: 10 } });
+    const { email } = await prisma.user.findUniqueOrThrow({ where: { id: learner } });
+    const [row] = await new LeaderboardService(repo).getPeriodLeaderboard(learner, 'week', 'xp');
+    expect(row.name).toMatch(/^Học sinh \d{4}$/);
+    expect(JSON.stringify(row)).not.toContain(email.split('@')[0]);
   });
 });

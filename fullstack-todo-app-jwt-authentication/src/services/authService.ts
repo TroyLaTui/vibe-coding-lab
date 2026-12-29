@@ -2,8 +2,10 @@ import bcrypt from 'bcryptjs';
 import { OAuth2Client } from 'google-auth-library';
 import jwt from 'jsonwebtoken';
 import { env } from '../config/env';
+import { BCRYPT_COST, JWT_ALGORITHM, SESSION_TTL_MS } from '../config/authConfig';
 import { UserRepository } from '../repositories/userRepository';
 import { Role } from '@prisma/client';
+import { conflict, unauthorized } from '../errors/httpError';
 
 export interface RegisterInput {
   email: string;
@@ -29,7 +31,8 @@ export class AuthService {
 
   private createToken(user: { id: string; email: string; role: Role }): string {
     return jwt.sign({ sub: user.id, email: user.email, role: user.role }, env.JWT_SECRET, {
-      expiresIn: '8h', // 8 hour session timeout for family use case
+      algorithm: JWT_ALGORITHM,
+      expiresIn: SESSION_TTL_MS / 1000, // 8 hour session timeout for family use case
     });
   }
 
@@ -49,10 +52,10 @@ export class AuthService {
     const existingUser = await this.userRepository.findByEmail(normalizedEmail);
 
     if (existingUser) {
-      throw new Error('Email already registered.');
+      throw conflict('Email already registered.', 'EMAIL_TAKEN');
     }
 
-    const passwordHash = await bcrypt.hash(input.password, 10);
+    const passwordHash = await bcrypt.hash(input.password, BCRYPT_COST);
     const user = await this.userRepository.create({
       email: normalizedEmail,
       passwordHash,
@@ -66,16 +69,16 @@ export class AuthService {
     const user = await this.userRepository.findByEmail(normalizedEmail);
 
     if (!user) {
-      throw new Error('Invalid credentials.');
+      throw unauthorized('Invalid credentials.', 'INVALID_CREDENTIALS');
     }
 
     if (!user.passwordHash) {
-      throw new Error('Invalid credentials.');
+      throw unauthorized('Invalid credentials.', 'INVALID_CREDENTIALS');
     }
 
     const isPasswordValid = await bcrypt.compare(input.password, user.passwordHash);
     if (!isPasswordValid) {
-      throw new Error('Invalid credentials.');
+      throw unauthorized('Invalid credentials.', 'INVALID_CREDENTIALS');
     }
 
     return this.createAuthResult(user);
@@ -92,24 +95,18 @@ export class AuthService {
       });
       payload = ticket.getPayload();
     } catch (error) {
-      const authError = new Error('Google authentication failed.');
-      (authError as Error & { status?: number }).status = 401;
-      throw authError;
+      throw unauthorized('Google authentication failed.', 'GOOGLE_AUTH_FAILED');
     }
 
     if (!payload || payload.email_verified !== true) {
-      const authError = new Error('Google email is not verified.');
-      (authError as Error & { status?: number }).status = 401;
-      throw authError;
+      throw unauthorized('Google email is not verified.', 'GOOGLE_AUTH_FAILED');
     }
 
     const googleId = payload.sub;
     const email = payload.email?.trim().toLowerCase();
 
     if (!email) {
-      const authError = new Error('Google account email is missing.');
-      (authError as Error & { status?: number }).status = 401;
-      throw authError;
+      throw unauthorized('Google account email is missing.', 'GOOGLE_AUTH_FAILED');
     }
 
     const existingByGoogleId = await this.userRepository.findByGoogleId(googleId);

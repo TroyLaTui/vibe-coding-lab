@@ -1,6 +1,7 @@
 import { useEffect, useRef } from "react";
 import Button from "./Button";
 import Card from "./Card";
+import { CURRENCY } from "../../config/currency";
 import { coinReasonText } from "../../services/coinReason";
 
 /* ============================================================
@@ -36,7 +37,6 @@ export default function ResultModal({
   coinReason,
   score,
   passed: passedResult,
-  isWeekendBoost,
   onReplay,
   onContinue,
   onReview,
@@ -95,7 +95,7 @@ export default function ResultModal({
         </h2>
 
         <p className="result-score mt-4">{score ?? correctCount * 10}<span className="text-lg text-muted">/100 điểm</span></p>
-        <p className="mt-1 text-base text-ink">{correctCount}/{totalQuestions} câu đúng · {passed ? "Đã vượt Level" : "Chưa vượt Level"}</p>
+        <p className="mt-1 text-base text-ink">{correctCount}/{totalQuestions} câu đúng · {passed ? "Đã vượt bài học" : "Chưa vượt bài học"}</p>
 
         <div className="result-stars mt-4" aria-label={`${stars}/${maxStars} sao`}>
           {Array.from({ length: maxStars }, (_, i) => (
@@ -117,7 +117,7 @@ export default function ResultModal({
               +{coinsEarned.toLocaleString("vi-VN")}
             </p>
             <p className="mt-0.5 text-sm text-muted">
-              Coin chinh phục {isWeekendBoost && <span className="text-crimson font-bold">×2 🔥</span>}
+              {CURRENCY} nhận được
             </p>
           </div>
         </div>
@@ -127,10 +127,10 @@ export default function ResultModal({
         <div className="mt-7 flex flex-col gap-2.5">
           {onReview && <Button size="lg" onClick={onReview} className="w-full">Xem lại bài làm</Button>}
           <Button variant="secondary" size="lg" onClick={onContinue}>
-            Tiếp tục hành trình ⚽
+            Tiếp tục hành trình
           </Button>
           <Button variant="secondary" onClick={onReplay}>
-            Làm lại level này
+            Luyện lại bài này
           </Button>
         </div>
       </Card>

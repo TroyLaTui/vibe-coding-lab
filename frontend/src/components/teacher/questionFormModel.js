@@ -1,144 +1,149 @@
+/* ============================================================
+   What a teacher types is not what the grader stores. The form keeps natural fields
+   (pairs, one word per blank, accepted spellings); this file converts both ways, so no
+   teacher ever sees an index or JSON.
+   ============================================================ */
 export const questionTypes = {
-  MULTIPLE_CHOICE: "Trắc nghiệm",
-  FILL_BLANK: "Điền chỗ trống",
-  MATCHING: "Nối cặp",
-  CLOZE: "Điền đoạn văn",
-  TRUE_FALSE_NOT_GIVEN: "Đúng / Sai / Không đề cập",
+  MULTIPLE_CHOICE: "Trắc nghiệm", FILL_BLANK: "Điền từ", MATCHING: "Ghép cặp", CLOZE: "Điền đoạn văn", TRUE_FALSE_NOT_GIVEN: "Đúng, sai, không đề cập",
 };
-
-export const levelQuestionTypes = [
-  null, "MULTIPLE_CHOICE", "FILL_BLANK", "MATCHING", "CLOZE", "TRUE_FALSE_NOT_GIVEN",
-];
-
+export const levelQuestionTypes = [null, "MULTIPLE_CHOICE", "FILL_BLANK", "MATCHING", "CLOZE", "TRUE_FALSE_NOT_GIVEN"];
 export const difficultyLabels = { EASY: "Dễ", MEDIUM: "Trung bình", HARD: "Khó" };
-export const verdictLabels = { TRUE: "Đúng", FALSE: "Sai", NOT_GIVEN: "Không đề cập" };
+export const verdictLabels = { TRUE: "Đúng với bài (TRUE)", FALSE: "Trái với bài (FALSE)", NOT_GIVEN: "Bài không nói (NOT GIVEN)" };
+export const limits = { options: [2, 6], answers: [1, 8], pairs: [3, 8], extras: [1, 8], blanks: [1, 8] };
 
-const fourEmpty = () => Array.from({ length: 4 }, () => "");
+const BLANK = /_{2,}/;
+const blankCount = (text) => text.split(BLANK).length - 1;
+const range = (length) => Array.from({ length }, (_, i) => i);
+const list = (value) => (Array.isArray(value) ? value : []);
+const atLeast = (values, length, fill = "") => [...values, ...range(Math.max(0, length - values.length)).map(() => (typeof fill === "function" ? fill() : fill))];
+const pair = (left = "", right = "") => ({ left, right });
 
-export function emptyQuestion(type) {
-  const question = { type, prompt: "", difficulty: "EASY", payload: { explanation: "" }, correctAnswer: "" };
+export const emptyForm = (type) => ({
+  type, prompt: "", difficulty: "EASY", topic: "", explanation: "", studentHint: "",
+  options: ["", "", "", ""], correct: null, sentence: "", answers: [""], pairs: range(4).map(() => pair()),
+  passage: "", blanks: [], extras: [""], reading: "", statement: "", verdict: null,
+});
+
+/** Keeps one answer field per blank while the passage is being typed. */
+export const withPassage = (form, passage) => ({ ...form, passage, blanks: range(Math.min(blankCount(passage), limits.blanks[1])).map((i) => form.blanks[i] ?? "") });
+
+export function formFromRecord({ type, prompt, difficulty, topic, payload, correctAnswer }) {
+  const form = { ...emptyForm(type), prompt: prompt ?? "", difficulty, topic: topic ?? "", explanation: payload.explanation ?? "", studentHint: payload.studentHint ?? "" };
   switch (type) {
-    case "MULTIPLE_CHOICE": question.payload.options = fourEmpty(); break;
-    case "FILL_BLANK": Object.assign(question.payload, { sentence: "", acceptedAnswers: [""] }); break;
-    case "MATCHING":
-      Object.assign(question.payload, { left: fourEmpty(), right: fourEmpty() });
-      question.correctAnswer = fourEmpty();
-      break;
-    case "CLOZE":
-      Object.assign(question.payload, { segments: ["", ""], bank: ["", ""] });
-      question.correctAnswer = [""];
-      break;
-    case "TRUE_FALSE_NOT_GIVEN": Object.assign(question.payload, { passage: "", statement: "" }); break;
-  }
-  return question;
-}
-
-// This allowlist mirrors the student serializer. Grading keys and editorial data never enter the renderer.
-export function publicQuestion(question) {
-  const { type, prompt } = question;
-  const payload = question.payload;
-  const publicFields = {
-    MULTIPLE_CHOICE: ["options"],
-    FILL_BLANK: ["sentence"],
-    MATCHING: ["left", "right"],
-    CLOZE: ["segments", "bank"],
-    TRUE_FALSE_NOT_GIVEN: ["passage", "statement"],
-  };
-  return {
-    id: "teacher-question-preview", type, prompt,
-    payload: Object.fromEntries((publicFields[type] ?? []).map(field => [field, payload[field]])),
-  };
-}
-
-export function questionFromRecord(record) {
-  const visible = publicQuestion(record);
-  const payload = { ...visible.payload, explanation: record.payload.explanation };
-  if (record.type === "FILL_BLANK") payload.acceptedAnswers = record.payload.acceptedAnswers;
-  return {
-    type: visible.type, prompt: visible.prompt, difficulty: record.difficulty,
-    payload,
-    correctAnswer: record.correctAnswer,
-  };
-}
-
-function normalize(value) {
-  return value.normalize("NFC").replace(/[\u2018\u2019\u02bc\uff07]/g, "'").trim().replace(/\s+/g, " ").toLowerCase();
-}
-
-export function validateQuestion(input) {
-  const question = questionFromRecord(input);
-  const errors = {};
-  const text = (value, field, max, allowEmpty = false) => {
-    const result = allowEmpty ? value : value.trim();
-    if (!allowEmpty && !result) errors[field] = "Vui lòng nhập nội dung.";
-    else if (result.length > max) errors[field] = `Tối đa ${max} ký tự.`;
-    return result;
-  };
-  const list = (values, field, { min, max, length, blanks = false }) => {
-    if (values.length < min || values.length > max) errors[field] = `Cần từ ${min} đến ${max} mục.`;
-    const cleaned = values.map((value, i) => text(value, `${field}.${i}`, length, blanks));
-    if (!blanks && new Set(cleaned.map(normalize)).size !== cleaned.length) errors[field] = "Các mục phải khác nhau.";
-    return cleaned;
-  };
-  const checkIndex = (answer, size, field) => {
-    if (!Number.isInteger(answer) || answer < 0 || answer >= size) errors[field] = "Chọn đáp án hợp lệ.";
-  };
-
-  question.prompt = text(question.prompt, "prompt", 500);
-  question.payload.explanation = text(question.payload.explanation, "payload.explanation", 2000);
-  if (!Object.hasOwn(difficultyLabels, question.difficulty)) errors.difficulty = "Chọn độ khó hợp lệ.";
-  const { payload, correctAnswer } = question;
-
-  switch (question.type) {
-    case "MULTIPLE_CHOICE":
-      payload.options = list(payload.options, "payload.options", { min: 4, max: 4, length: 400 });
-      checkIndex(correctAnswer, payload.options.length, "correctAnswer");
-      break;
+    case "MULTIPLE_CHOICE": return { ...form, options: atLeast(list(payload.options), 2), correct: Number.isInteger(correctAnswer) ? correctAnswer : null };
     case "FILL_BLANK": {
-      payload.sentence = text(payload.sentence, "payload.sentence", 500);
-      if ((payload.sentence.match(/_+/g) ?? []).join() !== "___") {
-        errors["payload.sentence"] = "Câu phải có đúng một chỗ trống viết bằng ba dấu gạch dưới (___).";
-      }
-      payload.acceptedAnswers = list(payload.acceptedAnswers, "payload.acceptedAnswers", { min: 1, max: 8, length: 200 });
-      question.correctAnswer = text(correctAnswer, "correctAnswer", 200);
-      if (!payload.acceptedAnswers.some(answer => normalize(answer) === normalize(question.correctAnswer))) {
-        errors.correctAnswer = "Đáp án chính phải có trong danh sách được chấp nhận.";
-      }
+      const main = typeof correctAnswer === "string" ? correctAnswer : "";
+      return { ...form, sentence: payload.sentence ?? "", answers: atLeast([main, ...list(payload.acceptedAnswers).filter((item) => item && item !== main)], 1) };
+    }
+    case "MATCHING": {
+      const right = list(payload.right);
+      return { ...form, pairs: atLeast(list(payload.left).map((left, i) => pair(left, right[list(correctAnswer)[i]] ?? "")), 3, pair) };
+    }
+    case "CLOZE": {
+      const bank = list(payload.bank);
+      const used = list(correctAnswer);
+      return { ...form, passage: list(payload.segments).join("___"), blanks: used.map((i) => bank[i] ?? ""), extras: atLeast(bank.filter((_, i) => !used.includes(i)), 1) };
+    }
+    default: return { ...form, reading: payload.passage ?? "", statement: payload.statement ?? "", verdict: correctAnswer ?? null };
+  }
+}
+
+const clean = (value) => value.trim();
+/** The question as the server stores it. Also valid for unfinished drafts. */
+export function questionFromForm(form) {
+  const base = { type: form.type, prompt: clean(form.prompt), difficulty: form.difficulty, topic: clean(form.topic) || null };
+  const notes = { explanation: clean(form.explanation), ...(clean(form.studentHint) ? { studentHint: clean(form.studentHint) } : {}) };
+  switch (form.type) {
+    case "MULTIPLE_CHOICE": return { ...base, payload: { options: form.options.map(clean), ...notes }, correctAnswer: form.correct };
+    case "FILL_BLANK": return { ...base, payload: { sentence: clean(form.sentence).replace(BLANK, "___"), acceptedAnswers: form.answers.map(clean).filter((item, i) => item || i === 0), ...notes }, correctAnswer: clean(form.answers[0]) };
+    case "MATCHING": return { ...base, payload: { left: form.pairs.map((item) => clean(item.left)), right: form.pairs.map((item) => clean(item.right)), ...notes }, correctAnswer: range(form.pairs.length) };
+    case "CLOZE": return { ...base, payload: { segments: form.passage.split(BLANK), bank: [...form.blanks, ...form.extras].map(clean), ...notes }, correctAnswer: range(form.blanks.length) };
+    default: return { ...base, payload: { passage: clean(form.reading), statement: clean(form.statement), ...notes }, correctAnswer: form.verdict };
+  }
+}
+
+/** Points a server message ("payload.right.2") at the field the teacher sees ("pairs.2.right"). */
+export function formField(path, form) {
+  const [head, name, at] = path.split(".");
+  if (head === "correctAnswer") return { MULTIPLE_CHOICE: "correct", FILL_BLANK: "answers.0", MATCHING: "pairs", CLOZE: "blanks", TRUE_FALSE_NOT_GIVEN: "verdict" }[form.type];
+  if (head !== "payload") return head;
+  switch (name) {
+    case "acceptedAnswers": return at === undefined ? "answers" : `answers.${at}`;
+    case "left": case "right": return at === undefined ? "pairs" : `pairs.${at}.${name}`;
+    case "segments": return "passage";
+    case "bank": return at === undefined ? "extras" : Number(at) < form.blanks.length ? `blanks.${at}` : `extras.${Number(at) - form.blanks.length}`;
+    case "passage": return "reading";
+    default: return at === undefined ? name : `${name}.${at}`;
+  }
+}
+
+const normalize = (value) => value.normalize("NFC").replace(/[\u2018\u2019\u02bc\uff07]/g, "'").trim().replace(/\s+/g, " ").toLowerCase();
+
+/** Everything still missing before a question can be published. A draft may be saved without it. */
+export function publishErrors(form) {
+  const errors = {};
+  const need = (field, value, message = "Mục này không được để trống.") => { if (!clean(value ?? "")) errors[field] ??= message; };
+  const distinct = (entries, message) => {
+    const seen = new Set();
+    for (const [field, value] of entries) {
+      const key = normalize(value);
+      if (key && seen.has(key)) errors[field] ??= message;
+      seen.add(key);
+    }
+  };
+  need("prompt", form.prompt);
+  need("explanation", form.explanation, "Học sinh cần lời giải để hiểu vì sao đúng.");
+  switch (form.type) {
+    case "MULTIPLE_CHOICE":
+      form.options.forEach((option, i) => need(`options.${i}`, option));
+      distinct(form.options.map((option, i) => [`options.${i}`, option]), "Lựa chọn này bị trùng.");
+      if (form.correct === null || form.correct >= form.options.length) errors.correct = "Hãy chọn đáp án đúng.";
+      break;
+    case "FILL_BLANK":
+      if (blankCount(form.sentence) !== 1) errors.sentence = "Câu cần đúng một chỗ trống. Bấm “Chèn chỗ trống” để thêm.";
+      need("answers.0", form.answers[0], "Hãy nhập đáp án đúng.");
+      distinct(form.answers.map((answer, i) => [`answers.${i}`, answer]), "Cách viết này đã có.");
+      break;
+    case "MATCHING":
+      form.pairs.forEach((item, i) => { need(`pairs.${i}.left`, item.left); need(`pairs.${i}.right`, item.right); });
+      distinct(form.pairs.map((item, i) => [`pairs.${i}.left`, item.left]), "Vế này bị trùng.");
+      // Two equal right sides would both look correct to the student.
+      distinct(form.pairs.map((item, i) => [`pairs.${i}.right`, item.right]), "Vế này bị trùng, học sinh sẽ không biết chọn cặp nào.");
+      break;
+    case "CLOZE": {
+      const count = blankCount(form.passage);
+      if (!count) errors.passage = "Đoạn văn cần ít nhất một chỗ trống. Bấm “Chèn chỗ trống” để thêm.";
+      else if (count > limits.blanks[1]) errors.passage = `Tối đa ${limits.blanks[1]} chỗ trống.`;
+      form.blanks.forEach((word, i) => need(`blanks.${i}`, word));
+      form.extras.forEach((word, i) => need(`extras.${i}`, word, "Cần ít nhất một từ gây nhiễu."));
+      distinct([...form.blanks.map((word, i) => [`blanks.${i}`, word]), ...form.extras.map((word, i) => [`extras.${i}`, word])], "Từ này bị trùng.");
       break;
     }
-    case "MATCHING":
-      payload.left = list(payload.left, "payload.left", { min: 4, max: 4, length: 400 });
-      payload.right = list(payload.right, "payload.right", { min: 4, max: 4, length: 400 });
-      correctAnswer.forEach((answer, i) => checkIndex(answer, payload.right.length, `correctAnswer.${i}`));
-      if (correctAnswer.length !== 4 || new Set(correctAnswer).size !== 4) errors.correctAnswer = "Mỗi mục bên phải chỉ được ghép một lần.";
-      break;
-    case "CLOZE":
-      payload.segments = list(payload.segments, "payload.segments", { min: 2, max: 9, length: 1000, blanks: true });
-      payload.bank = list(payload.bank, "payload.bank", { min: 2, max: 16, length: 200 });
-      if (payload.bank.length < payload.segments.length) errors["payload.bank"] = "Cần thêm ít nhất một thẻ ngoài các đáp án.";
-      correctAnswer.forEach((answer, i) => checkIndex(answer, payload.bank.length, `correctAnswer.${i}`));
-      if (correctAnswer.length !== payload.segments.length - 1 || new Set(correctAnswer).size !== correctAnswer.length) {
-        errors.correctAnswer = "Mỗi ô trống cần một đáp án và không được dùng lại thẻ.";
-      }
-      break;
-    case "TRUE_FALSE_NOT_GIVEN":
-      payload.passage = text(payload.passage, "payload.passage", 4000);
-      payload.statement = text(payload.statement, "payload.statement", 500);
-      if (!Object.hasOwn(verdictLabels, correctAnswer)) errors.correctAnswer = "Chọn kết luận cho nhận định.";
-      break;
-    default: errors.type = "Chọn Level để xác định dạng câu hỏi.";
+    default:
+      need("reading", form.reading);
+      need("statement", form.statement);
+      if (!form.verdict) errors.verdict = "Hãy chọn kết luận đúng.";
   }
+  return errors;
+}
 
-  return { question, errors };
+const PUBLIC = { MULTIPLE_CHOICE: ["options"], FILL_BLANK: ["sentence"], MATCHING: ["left", "right"], CLOZE: ["segments", "bank"], TRUE_FALSE_NOT_GIVEN: ["passage", "statement"] };
+/** Mirrors the student serializer: answers, explanation and notes never reach the preview renderer. */
+export function publicQuestion({ type, prompt, payload }, id = "teacher-question-preview") {
+  return { id, type, prompt, payload: Object.fromEntries((PUBLIC[type] ?? []).map((field) => [field, payload[field]])) };
+}
+
+/** Order the words as a student would meet them, and move the answer with them. Cloze words are ordered by the question component itself. */
+export function shuffledForPreview(question, order) {
+  if (question.type !== "MATCHING") return question;
+  const words = question.payload.right;
+  const arranged = order(words.length);
+  return { ...question, payload: { ...question.payload, right: arranged.map((i) => words[i]) }, correctAnswer: question.correctAnswer.map((i) => arranged.indexOf(i)) };
 }
 
 // The ref is updated synchronously, before React can render a disabled button.
 export async function runQuestionAction(busyRef, action) {
-  if (busyRef.current) return;
+  if (busyRef.current) return undefined;
   busyRef.current = true;
-  try {
-    return await action();
-  } finally {
-    busyRef.current = false;
-  }
+  try { return await action(); } finally { busyRef.current = false; }
 }

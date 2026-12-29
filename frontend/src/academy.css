@@ -50,7 +50,9 @@
 .journey-section-heading h2 { font-size: 22px; font-weight: 700; }
 .journey-section-heading > span { font-size: 14px; color: var(--color-muted); }
 .journey-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 24px; align-items: start; }
-.journey-grid > .reveal { min-width: 0; height: 100%; }
+/* No shared row height: opening one history must not stretch the cards beside it. */
+.journey-grid > .reveal { min-width: 0; }
+@media (min-width: 700px) { .journey-grid > .reveal > * { min-height: 410px; } }
 .journey-level { height: 100%; padding: 20px; display: flex; flex-direction: column; }
 .journey-level--next { border-color: var(--color-training); box-shadow: 0 4px 0 var(--color-training); }
 .journey-level--locked { background: #f0f3ed; box-shadow: 0 3px 0 #e0e5db; }

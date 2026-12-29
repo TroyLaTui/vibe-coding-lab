@@ -41,8 +41,11 @@
     Terminal `claude mcp list`
 -   VS Code Copilot (đang dùng cho dự án này): file .vscode/mcp.json, key "servers".
     File này KHÔNG commit (đã ignore). Tạo bằng cách copy `.vscode/mcp.example.json`
-    thành `.vscode/mcp.json`; mật khẩu `mcp_readonly` được VS Code hỏi khi khởi động
-    server (`inputs` → `promptString`, `password: true`), không ghi thẳng vào file.
+    thành `.vscode/mcp.json`, rồi thay `<PASSWORD>` bằng mật khẩu `mcp_readonly`
+    (URL-encode ký tự đặc biệt). Server dùng image Docker `crystaldba/postgres-mcp`
+    ở chế độ `--access-mode=restricted` (cần Docker Desktop đang chạy). Không dùng
+    `inputs`/`promptString`: chat chế độ Copilot CLI không nạp server cần nhập liệu.
+    Agent `db-readonly` (`.github/agents/db-readonly.agent.md`) chỉ bật tool postgres.
     Kiểm tra qua Command Palette `Ctrl+Shift+P → MCP: List Servers`, hoặc xem log chi
     tiết tại Output panel → chọn "MCP: [tên server]"
 ## CẢNH BÁO: PHÂN QUYỀN KHI TRAO QUYỀN CHO MCP

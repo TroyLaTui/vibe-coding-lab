@@ -38,11 +38,30 @@ enum QuestionDifficulty {
 enum LevelAttemptStatus {
   ACTIVE
   COMPLETED
+  // The student restarted: kept for history, never graded or rewarded.
+  ABANDONED
 }
 
 enum BossAttemptStatus {
   ACTIVE
   COMPLETED
+}
+
+enum AssignmentMode {
+  PRACTICE
+  EXAM
+}
+
+enum AssignmentStatus {
+  DRAFT
+  PUBLISHED
+  CLOSED
+}
+
+enum AssignmentAttemptStatus {
+  ACTIVE
+  COMPLETED
+  ABANDONED
 }
 
 enum MilestoneKind {
@@ -54,6 +73,9 @@ model User {
   id           String   @id @default(cuid())
   email        String   @unique
   passwordHash String?  @map("password_hash")
+  displayName            String?             @map("display_name")
+  // Set only by scripts/admin/set-test-account.cjs; hides the account from rankings.
+  isTest                 Boolean             @default(false) @map("is_test")
   googleId     String?  @unique @map("google_id")
   role         Role     @default(STUDENT)
   coinBalance  Int      @default(0) @map("coin_balance")
@@ -74,6 +96,10 @@ model User {
   reviewedQuestions Question[] @relation("QuestionReviewer")
   shopRedemptions ShopRedemption[] @relation("ShopRequester")
   decidedShopRedemptions ShopRedemption[] @relation("ShopDecider")
+  classrooms             Classroom[]
+  classroomMemberships   ClassroomMember[]
+  assignments            Assignment[]
+  assignmentAttempts     AssignmentAttempt[]
 
   @@map("users")
 }
@@ -95,7 +121,7 @@ model DailyActivity {
 
 model StreakState {
   userId         String    @id @map("user_id")
-  lastActiveDate DateTime? @db.Date @map("last_active_date")
+  lastActiveDate DateTime? @map("last_active_date") @db.Date
   currentCount   Int       @default(0) @map("current_count")
   longestCount   Int       @default(0) @map("longest_count")
   freezeBalance  Int       @default(0) @map("freeze_balance")
@@ -177,7 +203,6 @@ model Level {
   levelAttempts LevelAttempt[]
 
   @@unique([tenseId, order])
-
   @@map("levels")
 }
 
@@ -190,6 +215,7 @@ model Question {
   correctAnswer Json       @map("correct_answer")
   order       Int
   code        String?
+  topic               String?
   difficulty  QuestionDifficulty @default(EASY)
   reviewedAt  DateTime? @map("reviewed_at")
   published   Boolean @default(false)
@@ -208,6 +234,7 @@ model Question {
   reviewedBy User? @relation("QuestionReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
   supersedes Question? @relation("QuestionRevision", fields: [supersedesId], references: [id], onDelete: Restrict)
   revisions Question[] @relation("QuestionRevision")
+  assignmentQuestions AssignmentQuestion[]
 
   @@unique([levelId, code])
   @@index([levelId, published, difficulty])
@@ -215,7 +242,6 @@ model Question {
   @@index([status, updatedAt])
   @@index([reviewedById])
   @@index([supersedesId])
-
   @@map("questions")
 }
 
@@ -251,6 +277,10 @@ model LevelAttemptQuestion {
   difficulty    QuestionDifficulty
   submittedAnswer Json? @map("submitted_answer")
   isCorrect     Boolean? @map("is_correct")
+  // Working copy: submittedAnswer is only written once the answer is confirmed.
+  draftAnswer     Json?              @map("draft_answer")
+  flagged         Boolean            @default(false)
+  revision        Int                @default(0)
   attempt       LevelAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   question      Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
 
@@ -314,6 +344,8 @@ model BossCheckpoint {
   name          String
   published     Boolean  @default(false)
   passThreshold Int      @default(7) @map("pass_threshold")
+  // Null uses the shared default in src/config/examConfig.ts.
+  durationMinutes Int?           @map("duration_minutes")
   createdAt     DateTime @default(now()) @map("created_at")
   updatedAt     DateTime @updatedAt @map("updated_at")
   tense         Tense    @relation(fields: [tenseId], references: [id], onDelete: Cascade)
@@ -376,12 +408,17 @@ model BossAttempt {
   version         Int               @default(0)
   startedAt       DateTime          @default(now()) @map("started_at")
   completedAt     DateTime?         @map("completed_at")
+  // Null on attempts started before timed exams existed: those stay untimed.
+  deadlineAt      DateTime?             @map("deadline_at")
+  endReason       String?               @map("end_reason")
   updatedAt       DateTime          @updatedAt @map("updated_at")
   user            User              @relation(fields: [userId], references: [id], onDelete: Cascade)
   boss            BossCheckpoint    @relation(fields: [bossId], references: [id], onDelete: Cascade)
   questions       BossAttemptQuestion[]
+  focusEvents     AttemptFocusEvent[]
 
   @@index([userId, bossId, status])
+  @@index([status, deadlineAt])
   @@map("boss_attempts")
 }
 
@@ -399,12 +436,144 @@ model BossAttemptQuestion {
   submittedAnswer Json?      @map("submitted_answer")
   isCorrect     Boolean?     @map("is_correct")
   answeredAt    DateTime?    @map("answered_at")
+  draftAnswer     Json?        @map("draft_answer")
+  flagged         Boolean      @default(false)
+  revision        Int          @default(0)
   attempt       BossAttempt  @relation(fields: [attemptId], references: [id], onDelete: Cascade)
   bossQuestion  BossQuestion @relation(fields: [bossQuestionId], references: [id], onDelete: Restrict)
 
   @@unique([attemptId, position])
   @@unique([attemptId, bossQuestionId])
   @@map("boss_attempt_questions")
+}
+
+model Classroom {
+  id          String            @id @default(cuid())
+  teacherId   String            @map("teacher_id")
+  name        String
+  joinCode    String            @unique @map("join_code")
+  createdAt   DateTime          @default(now()) @map("created_at")
+  updatedAt   DateTime          @updatedAt @map("updated_at")
+  teacher     User              @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  members     ClassroomMember[]
+  assignments Assignment[]
+
+  @@index([teacherId])
+  @@map("classrooms")
+}
+
+model ClassroomMember {
+  classroomId String    @map("classroom_id")
+  userId      String    @map("user_id")
+  joinedAt    DateTime  @default(now()) @map("joined_at")
+  classroom   Classroom @relation(fields: [classroomId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([classroomId, userId])
+  @@index([userId])
+  @@map("classroom_members")
+}
+
+model Assignment {
+  id              String               @id @default(cuid())
+  teacherId       String               @map("teacher_id")
+  classroomId     String?              @map("classroom_id")
+  title           String
+  description     String               @default("")
+  mode            AssignmentMode       @default(EXAM)
+  durationMinutes Int?                 @map("duration_minutes")
+  status          AssignmentStatus     @default(DRAFT)
+  version         Int                  @default(0)
+  publishedAt     DateTime?            @map("published_at")
+  closedAt        DateTime?            @map("closed_at")
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime             @updatedAt @map("updated_at")
+  teacher         User                 @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  classroom       Classroom?           @relation(fields: [classroomId], references: [id], onDelete: Restrict)
+  questions       AssignmentQuestion[]
+  attempts        AssignmentAttempt[]
+
+  @@index([teacherId, status])
+  @@index([classroomId, status])
+  @@map("assignments")
+}
+
+// While the assignment is a draft this is only an ordered selection.
+// Publishing freezes the question content in the snapshot columns.
+model AssignmentQuestion {
+  id            String        @id @default(cuid())
+  assignmentId  String        @map("assignment_id")
+  questionId    String        @map("question_id")
+  position      Int
+  type          QuestionType?
+  prompt        String?
+  payload       Json?
+  correctAnswer Json?         @map("correct_answer")
+  assignment    Assignment    @relation(fields: [assignmentId], references: [id], onDelete: Cascade)
+  question      Question      @relation(fields: [questionId], references: [id], onDelete: Restrict)
+
+  @@unique([assignmentId, questionId])
+  @@index([assignmentId, position])
+  @@index([questionId])
+  @@map("assignment_questions")
+}
+
+model AssignmentAttempt {
+  id           String                      @id @default(cuid())
+  assignmentId String                      @map("assignment_id")
+  userId       String                      @map("user_id")
+  mode         AssignmentMode
+  status       AssignmentAttemptStatus     @default(ACTIVE)
+  score        Int?
+  correctCount Int?                        @map("correct_count")
+  startedAt    DateTime                    @default(now()) @map("started_at")
+  deadlineAt   DateTime?                   @map("deadline_at")
+  completedAt  DateTime?                   @map("completed_at")
+  endReason    String?                     @map("end_reason")
+  assignment   Assignment                  @relation(fields: [assignmentId], references: [id], onDelete: Restrict)
+  user         User                        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  questions    AssignmentAttemptQuestion[]
+  focusEvents  AttemptFocusEvent[]
+
+  @@index([userId, assignmentId, status])
+  @@index([assignmentId, status])
+  @@index([status, deadlineAt])
+  @@map("assignment_attempts")
+}
+
+model AssignmentAttemptQuestion {
+  id              String            @id @default(cuid())
+  attemptId       String            @map("attempt_id")
+  position        Int
+  type            QuestionType
+  prompt          String
+  payload         Json
+  correctAnswer   Json              @map("correct_answer")
+  draftAnswer     Json?             @map("draft_answer")
+  submittedAnswer Json?             @map("submitted_answer")
+  isCorrect       Boolean?          @map("is_correct")
+  flagged         Boolean           @default(false)
+  revision        Int               @default(0)
+  attempt         AssignmentAttempt @relation(fields: [attemptId], references: [id], onDelete: Cascade)
+
+  @@unique([attemptId, position])
+  @@map("assignment_attempt_questions")
+}
+
+// Neutral log of the student leaving the exam screen; never used for scoring.
+model AttemptFocusEvent {
+  id                  String             @id @db.Uuid
+  bossAttemptId       String?            @map("boss_attempt_id")
+  assignmentAttemptId String?            @map("assignment_attempt_id")
+  type                String
+  occurredAt          DateTime           @default(now()) @map("occurred_at")
+  awayMs              Int?               @map("away_ms")
+  bossAttempt         BossAttempt?       @relation(fields: [bossAttemptId], references: [id], onDelete: Cascade)
+  assignmentAttempt   AssignmentAttempt? @relation(fields: [assignmentAttemptId], references: [id], onDelete: Cascade)
+
+  @@index([bossAttemptId])
+  @@index([assignmentAttemptId])
+  @@map("attempt_focus_events")
 }
 
 enum ShopTier {
@@ -451,8 +620,8 @@ model ShopItem {
   sortOrder   Int      @default(0) @map("sort_order")
   version     Int      @default(0)
   sampleKey   String?  @unique @map("sample_key")
-  createdAt   DateTime @default(now()) @db.Timestamptz(3) @map("created_at")
-  updatedAt   DateTime @updatedAt @db.Timestamptz(3) @map("updated_at")
+  createdAt   DateTime         @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt   DateTime         @updatedAt @map("updated_at") @db.Timestamptz(3)
   redemptions ShopRedemption[]
 
   @@index([tier, active, sortOrder, id])
@@ -469,14 +638,14 @@ model ShopRedemption {
   coinsSpent           Int                  @map("coins_spent")
   priceVndAtRequest    Int                  @map("price_vnd_at_request")
   itemSnapshot         Json                 @map("item_snapshot")
-  requestId            String               @db.Uuid @map("request_id")
+  requestId            String               @map("request_id") @db.Uuid
   itemVersionAtRequest Int                  @map("item_version_at_request")
-  requestedAt          DateTime             @default(now()) @db.Timestamptz(3) @map("requested_at")
-  approvedAt           DateTime?            @db.Timestamptz(3) @map("approved_at")
-  rejectedAt           DateTime?            @db.Timestamptz(3) @map("rejected_at")
-  cancelledAt          DateTime?            @db.Timestamptz(3) @map("cancelled_at")
-  fulfilledAt          DateTime?            @db.Timestamptz(3) @map("fulfilled_at")
-  decidedAt            DateTime?            @db.Timestamptz(3) @map("decided_at")
+  requestedAt          DateTime             @default(now()) @map("requested_at") @db.Timestamptz(3)
+  approvedAt           DateTime?            @map("approved_at") @db.Timestamptz(3)
+  rejectedAt           DateTime?            @map("rejected_at") @db.Timestamptz(3)
+  cancelledAt          DateTime?            @map("cancelled_at") @db.Timestamptz(3)
+  fulfilledAt          DateTime?            @map("fulfilled_at") @db.Timestamptz(3)
+  decidedAt            DateTime?            @map("decided_at") @db.Timestamptz(3)
   decidedById          String?              @map("decided_by_id")
   rejectionReason      String?              @map("rejection_reason")
   spendRewardKey       String               @unique @map("spend_reward_key")

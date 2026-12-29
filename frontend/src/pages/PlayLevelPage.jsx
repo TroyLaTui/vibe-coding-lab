@@ -1,329 +1,85 @@
-import { useEffect, useRef, useState } from "react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
-import PageShell from "../components/layout/PageShell";
-import QuestionRenderer from "../components/quiz/QuestionRenderer";
+import FocusShell from "../components/exam/FocusShell";
+import PracticeRoom from "../components/exam/PracticeRoom";
 import { countReviewedCorrect } from "../components/quiz/answerReview";
 import Button from "../components/ui/Button";
-import Card from "../components/ui/Card";
 import ResultModal from "../components/ui/ResultModal";
+import StatePanel from "../components/ui/StatePanel";
 import { useAuth } from "../hooks/useAuth";
+import { useWallet } from "../hooks/useWallet";
 import { getErrorMessage } from "../services/api";
-import { fetchLevelAttempt, saveLevelAnswer, startLevelAttempt, submitLevelAttempt } from "../services/levelService";
-import { clearMatchingDrafts, readMatchingDraft, readQuestionDraft, reconcileMatchingDrafts, removeMatchingDraft, supportsClozeDraft, supportsMatchingDraft, supportsTrueFalseDraft, writeMatchingDraft, writeQuestionDraft } from "../services/matchingDrafts";
+import { enterFullscreen } from "../services/fullscreen";
+import { fetchAttempt } from "../services/attemptService";
+import { startLevelAttempt } from "../services/levelService";
+import { readQuestionDraft } from "../services/matchingDrafts";
 
-/* ============================================================
-   PlayLevelPage — flow backend THẬT:
-   1. Start/resume a server-owned ten-question attempt.
-   2. Save each answer on the attempt so refresh restores progress.
-   3. Submit the saved attempt for grading and first-pass rewards.
-   ============================================================ */
+const MAX_STARS = 3;
 
-const MAX_STARS = 3; // backend: score≥90→3, ≥70→2, ≥passScore→1
-
+/** Practice for one Level: start or resume on the server, confirm question by question, then finish. */
 export default function PlayLevelPage() {
   const { levelId = "" } = useParams();
-  const { user, logout, refreshUser } = useAuth();
+  const { user } = useAuth();
+  const wallet = useWallet();
   const navigate = useNavigate();
   const location = useLocation();
-  const completedAttemptId = new URLSearchParams(location.search).get("completed");
-
-  const [data, setData] = useState(null);
-  const [loadError, setLoadError] = useState("");
-  const [submitError, setSubmitError] = useState("");
-
-  const [phase, setPhase] = useState("answering"); // answering | selected | submitting | done
-  const [index, setIndex] = useState(0);
-  const [answers, setAnswers] = useState({}); // { [questionId]: optionIndex }
-  const [result, setResult] = useState(null);
-  const [retryKey, setRetryKey] = useState(0);
-  const creditedAttempt = useRef(null);
-  const savingAnswer = useRef(false);
-  const submittingAttempt = useRef(false);
-  const advancedQuestion = useRef(null);
-  const [storageWarning, setStorageWarning] = useState(false);
+  const [params] = useSearchParams();
+  const completedId = params.get("completed");
+  const [attempt, setAttempt] = useState(null);
+  const [error, setError] = useState(null);
+  const [request, setRequest] = useState(0);
+  const shown = useRef(null);
 
   useEffect(() => {
-    if (!user) return undefined;
+    // The finished attempt is already on screen; the address only remembers it.
+    if (completedId && shown.current === completedId) return undefined;
     let mounted = true;
-    setData(null);
-    setLoadError("");
-    (completedAttemptId ? fetchLevelAttempt(completedAttemptId) : startLevelAttempt(levelId))
-      .then((res) => {
-        if (!mounted) return;
-        if (completedAttemptId && (res.status !== "COMPLETED" || res.level.id !== levelId)) throw new Error("Bài làm này chưa sẵn sàng để xem lại.");
-        reconcileMatchingDrafts(user.id, res);
-        setStorageWarning(false);
-        setData(res);
-        const saved = Object.fromEntries(res.questions.filter((q) => q.answer !== null).map((q) => [q.id, q.answer]));
-        setAnswers(saved);
-        setResult(res.result ?? null);
-        if (res.status === "COMPLETED") {
-          setIndex(0);
-          setPhase("done");
-          return;
-        }
-        const next = res.questions.findIndex((q) => q.answer === null);
-        setIndex(next < 0 ? res.questions.length - 1 : next);
-        setPhase(next < 0 ? "selected" : "answering");
-      })
-      .catch((err) => {
-        if ([401, 403, 404, 409].includes(err?.status)) clearMatchingDrafts();
-        if (mounted) setLoadError(getErrorMessage(err));
-      });
-    return () => {
-      mounted = false;
-    };
-  }, [levelId, completedAttemptId, retryKey, user?.id]);
+    setAttempt(null);
+    setError(null);
+    (completedId ? fetchAttempt("level", completedId) : startLevelAttempt(levelId)).then((result) => {
+      if (!mounted) return;
+      if (result.level.id !== levelId || (completedId && result.status !== "COMPLETED")) setError({ status: 404 });
+      else setAttempt(result);
+    }, (cause) => { if (mounted) setError(cause); });
+    return () => { mounted = false; };
+  }, [levelId, completedId, request, user?.id]);
 
-  const resetQuiz = () => {
-    setPhase("answering");
-    setIndex(0);
-    setAnswers({});
-    setResult(null);
-    setSubmitError("");
-    setData(null);
-    if (completedAttemptId) navigate(`/play/${levelId}`, { replace: true, state: location.state });
-    else setRetryKey((key) => key + 1);
-  };
+  // Choices kept only in this browser by the previous version continue where they were.
+  const legacyDraft = useCallback((question) => attempt && readQuestionDraft(user.id, attempt, question), [attempt, user?.id]);
 
-  if (!user) return null;
+  const tenseId = attempt?.level.tenseId ?? location.state?.tenseId;
+  const list = tenseId ? `/tenses/${tenseId}/levels` : "/tenses";
+  const back = <Button type="button" variant="ghost" onClick={() => navigate(list)}>Về danh sách bài học</Button>;
 
-  const handleLogout = async () => {
-    await logout();
-    navigate("/login");
-  };
+  const shell = (children) => <FocusShell backTo={list} backLabel="Danh sách bài">{children}</FocusShell>;
+  if (error) {
+    const missing = error.status === 404;
+    return shell(<StatePanel kind="error" title={missing ? "Không tìm thấy bài học này" : "Chưa mở được bài học"}
+      onRetry={missing ? undefined : () => setRequest((value) => value + 1)}
+      action={missing ? <Button type="button" onClick={() => navigate(list)}>Về danh sách bài học</Button> : back}>
+      {missing ? "Bài học có thể đã được đổi hoặc đường dẫn chưa đúng." : getErrorMessage(error)}</StatePanel>);
+  }
+  if (!attempt) return shell(<StatePanel kind="loading" title="Đang mở bài học…" />);
+  if (!attempt.questions.length) return shell(<StatePanel title="Bài học chưa có câu hỏi" onRetry={() => setRequest((value) => value + 1)} action={back}>Bài này đang được chuẩn bị. Em quay lại sau nhé.</StatePanel>);
 
-  const knownTenseId = data?.level?.tenseId || location.state?.tenseId;
-  const levelListPath = knownTenseId ? `/tenses/${knownTenseId}/levels` : "/tenses";
-
-  if (loadError) {
-    return (
-      <PageShell user={user} onLogout={handleLogout} active="levels">
-        <Card className="p-10 text-center max-w-lg mx-auto">
-          <p className="text-3xl" aria-hidden>🟥</p>
-          <p className="mt-3 text-sm text-muted">{loadError}</p>
-          <div className="mt-5 flex flex-col justify-center gap-3 sm:flex-row">
-            <Button variant="secondary" onClick={() => setRetryKey((key) => key + 1)}>
-              Thử tải lại
-            </Button>
-            <Button variant="ghost" onClick={() => navigate(levelListPath)}>
-              ← Quay lại danh sách level
-            </Button>
-          </div>
-        </Card>
-      </PageShell>
-    );
+  const { level } = attempt;
+  if (attempt.status === "COMPLETED") {
+    const { result } = attempt;
+    const again = () => { void enterFullscreen(); shown.current = null; if (completedId) navigate(`/play/${levelId}`, { replace: true, state: location.state }); else setRequest((value) => value + 1); };
+    return shell(<ResultModal stars={result.stars} maxStars={MAX_STARS} correctCount={countReviewedCorrect(attempt.questions)} totalQuestions={attempt.questions.length}
+      coinsEarned={result.coinAwarded ?? 0} coinReason={result.coinReason} score={result.score} passed={result.passed}
+      onReplay={again} onContinue={() => navigate(list)} onReview={() => navigate(`/play/${levelId}/review/${attempt.id}`, { state: { tenseId } })} />);
   }
 
-  if (!data) {
-    return (
-      <PageShell user={user} onLogout={handleLogout} active="levels">
-        <div className="flex items-center justify-center py-24">
-          <p className="font-sans text-sm text-muted">Đang tải level<span className="cursor-blink">...</span></p>
-        </div>
-      </PageShell>
-    );
-  }
-
-  const level = data.level;
-  const questions = data.questions;
-  const total = questions.length;
-
-  if (total === 0) {
-    return (
-      <PageShell user={user} onLogout={handleLogout} active="levels">
-        <Card className="p-10 text-center max-w-lg mx-auto">
-          <p className="text-4xl" aria-hidden>📭</p>
-          <h2 className="mt-3 font-display text-xl font-bold text-ink">Level chưa có câu hỏi</h2>
-          <p className="mt-2 text-sm text-muted">Bài học này đang được chuẩn bị. Hãy quay lại sau nhé!</p>
-          <div className="mt-5 flex flex-col justify-center gap-3 sm:flex-row">
-            <Button variant="secondary" onClick={() => setRetryKey((key) => key + 1)}>
-              Thử tải lại
-            </Button>
-            <Button variant="ghost" onClick={() => navigate(levelListPath)}>
-              ← Danh sách level
-            </Button>
-          </div>
-        </Card>
-      </PageShell>
-    );
-  }
-
-  const question = questions[index];
-  const isLast = index === total - 1;
-  const selected = answers[question.id] ?? null;
-
-  const handleSelect = async (optionIndex) => {
-    if (phase !== "answering" || savingAnswer.current) return false;
-    savingAnswer.current = true;
-    setPhase("saving");
-    try {
-      await saveLevelAnswer(data.id, question.id, optionIndex);
-      removeMatchingDraft(user.id, data.id, question.id);
-      setAnswers((prev) => ({ ...prev, [question.id]: optionIndex }));
-      setSubmitError("");
-      setPhase("selected");
-      return true;
-    } catch (err) {
-      if ([401, 403, 404, 409].includes(err?.status)) clearMatchingDrafts();
-      setSubmitError(getErrorMessage(err));
-      setPhase("answering");
-      return false;
-    } finally {
-      savingAnswer.current = false;
-    }
-  };
-
-  const handleSubmit = async () => {
-    if (submittingAttempt.current || data.status === "COMPLETED") return;
-    submittingAttempt.current = true;
-    setPhase("submitting");
-    try {
-      const completed = await submitLevelAttempt(data.id);
-      const res = completed.result;
-      reconcileMatchingDrafts(user.id, completed);
-      setData(completed);
-      setResult(res);
-
-      // Backend đã cộng coin vào DB; cập nhật số dư hiển thị trong phiên
-      // (GET /auth/me hiện không trả coinBalance — xem MIGRATION.md)
-      if (res.coinAwarded > 0 && creditedAttempt.current !== data.id) {
-        creditedAttempt.current = data.id;
-        refreshUser({ ...user, coinBalance: user.coinBalance + res.coinAwarded });
-      }
-      setPhase("done");
-      navigate(`/play/${levelId}?completed=${data.id}`, { replace: true, state: location.state });
-    } catch (err) {
-      if ([401, 403, 404, 409].includes(err?.status)) clearMatchingDrafts();
-      setSubmitError(getErrorMessage(err));
-      setPhase("selected");
-    } finally {
-      submittingAttempt.current = false;
-    }
-  };
-
-  const handleNext = () => {
-    if (phase !== "selected") return;
-    if (!isLast) {
-      if (advancedQuestion.current === question.id) return;
-      advancedQuestion.current = question.id;
-      setIndex((i) => i + 1);
-      setPhase("answering");
-      return;
-    }
-    void handleSubmit();
-  };
-
-  // Dùng kết quả chấm đã lưu để tính cả các cách viết đúng tương đương.
-  const correctCount = result ? countReviewedCorrect(questions) : 0;
-
-  const progressPct = total > 0 ? ((index + (phase !== "answering" ? 1 : 0)) / total) * 100 : 0;
-
-  return (
-    <PageShell user={user} onLogout={handleLogout} active="levels">
-      <div className="max-w-3xl mx-auto">
-        {/* Progress header */}
-        <div className="flex items-center gap-4 mb-5">
-          <button
-            type="button"
-            onClick={() => navigate(levelListPath)}
-            className="min-h-11 min-w-11 rounded-lg px-2 font-sans text-sm text-ink hover:text-accent transition-colors shrink-0 focus-visible:outline focus-visible:outline-2 focus-visible:outline-focus"
-          >
-            ← Level
-          </button>
-          <div className="min-w-0 flex-1">
-            <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-1 mb-1.5">
-              <h2 className="font-display text-base font-bold text-ink">
-                Level {level.order} · Đạt {level.passScore} điểm để qua
-              </h2>
-              <span className="font-sans text-sm text-muted">
-                Câu {Math.min(index + 1, total)}/{total}
-              </span>
-            </div>
-            <div className="h-2 rounded-full bg-selected-soft overflow-hidden">
-              <div
-                className="h-full rounded-full bg-selected transition-all duration-500 ease-out"
-                style={{ width: `${progressPct}%` }}
-              />
-            </div>
-          </div>
-        </div>
-
-        <Card shine className="p-4 sm:p-6 border border-line">
-          <QuestionRenderer
-            key={`${user.id}:${data.id}:${question.id}`}
-            question={question}
-            selected={selected}
-            locked={phase !== "answering"}
-            onSelect={handleSelect}
-            trueFalseInteraction={supportsTrueFalseDraft(data, question) ? {
-              initialDraft: readQuestionDraft(user.id, data, question),
-              storageWarning,
-              onDraftChange: (choice) => setStorageWarning(!writeQuestionDraft(user.id, data, question, choice)),
-            } : null}
-            clozeInteraction={supportsClozeDraft(data, question) ? {
-              initialDraft: readQuestionDraft(user.id, data, question),
-              storageWarning,
-              onDraftChange: (picks) => setStorageWarning(!writeQuestionDraft(user.id, data, question, picks)),
-            } : null}
-            matchingInteraction={supportsMatchingDraft(data, question) ? {
-              initialDraft: readMatchingDraft(user.id, data, question),
-              storageWarning,
-              onDraftChange: (picks) => setStorageWarning(!writeMatchingDraft(user.id, data, question, picks)),
-            } : null}
-          />
-
-          {submitError && (
-            <div role="alert" className="mt-5 rounded-xl border border-error bg-error-soft px-4 py-2.5 text-sm text-error">
-              {submitError}
-            </div>
-          )}
-
-          {phase === "selected" && (
-            <div className="mt-7">
-              <p role="status" className="mb-3 text-sm text-selected">Đã lưu đáp án.</p>
-              {/* Vấn đề 4 [14]: gợi ý lý thuyết RIÊNG của từng câu (payload.hint) */}
-              <div className="rounded-xl border border-line bg-selected-soft px-4 py-3 text-sm leading-relaxed text-ink">
-                <span className="font-bold text-accent">💡 Mẹo lý thuyết: </span>
-                {question.payload?.hint || "Đáp án của bạn sẽ được chấm khi nộp bài."}
-              </div>
-              <div className="mt-4 flex justify-end">
-                <Button className="min-h-11" onClick={handleNext}>
-                  {isLast ? "Nộp bài 🏁" : "Câu tiếp theo →"}
-                </Button>
-              </div>
-            </div>
-          )}
-
-          {phase === "saving" && <p role="status" className="mt-4 min-h-6 text-sm text-muted">Đang lưu đáp án...</p>}
-
-          {phase === "submitting" && (
-            <div className="mt-7 flex items-center justify-center gap-3 py-2">
-              <p className="font-sans text-sm text-accent">
-                Đang chấm điểm<span className="cursor-blink">...</span>
-              </p>
-            </div>
-          )}
-        </Card>
-      </div>
-
-      {phase === "done" && result && (
-        <ResultModal
-          stars={result.stars}
-          maxStars={MAX_STARS}
-          correctCount={correctCount}
-          totalQuestions={total}
-          coinsEarned={result.coinAwarded ?? 0}
-          coinReason={result.coinReason}
-          score={result.score}
-          passed={result.passed}
-          isWeekendBoost={false}
-          onReplay={resetQuiz}
-          onContinue={() => navigate(levelListPath)}
-          onReview={() => navigate(`/play/${levelId}/review/${data.id}`, { state: { tenseId: level.tenseId } })}
-        />
-      )}
-    </PageShell>
-  );
+  return <PracticeRoom key={attempt.id} attempt={attempt} userId={user.id} title={`Level ${level.order}${level.name ? `: ${level.name}` : ""}`} subtitle={`Đạt ${level.passScore} điểm để qua`}
+    legacyDraft={legacyDraft} leaveLabel="Danh sách bài" onLeave={() => navigate(list)}
+    onRestart={async () => { void enterFullscreen(); setAttempt(await startLevelAttempt(levelId, true)); }}
+    onCompleted={(finished) => {
+      if (finished.status !== "COMPLETED") { setAttempt(null); setRequest((value) => value + 1); return; }
+      shown.current = finished.id;
+      setAttempt(finished);
+      void wallet.refresh();
+      navigate(`/play/${levelId}?completed=${finished.id}`, { replace: true, state: location.state });
+    }} />;
 }

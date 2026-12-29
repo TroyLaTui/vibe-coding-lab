@@ -3,6 +3,8 @@ import { z } from 'zod';
 import { AuthService } from '../services/authService';
 import { googleLoginSchema, loginSchema, registerSchema } from '../validators/authValidators';
 import { env } from '../config/env';
+import { sessionCookieOptions } from '../config/authConfig';
+import { HttpError } from '../errors/httpError';
 
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
@@ -12,12 +14,7 @@ export class AuthController {
       const payload = registerSchema.parse(req.body);
       const result = await this.authService.register(payload);
 
-      res.cookie('token', result.token, {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
-        maxAge: 8 * 60 * 60 * 1000, // 8 hours
-      });
+      res.cookie('token', result.token, sessionCookieOptions());
 
       return res.status(201).json({
         message: 'Registered successfully.',
@@ -40,12 +37,7 @@ export class AuthController {
       const payload = loginSchema.parse(req.body);
       const result = await this.authService.login(payload);
 
-      res.cookie('token', result.token, {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
-        maxAge: 8 * 60 * 60 * 1000, // 8 hours
-      });
+      res.cookie('token', result.token, sessionCookieOptions());
 
       return res.status(200).json({
         message: 'Logged in successfully.',
@@ -69,12 +61,7 @@ export class AuthController {
       const payload = googleLoginSchema.parse(req.body);
       const result = await this.authService.loginWithGoogle(payload.idToken);
 
-      res.cookie('token', result.token, {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
-        maxAge: 8 * 60 * 60 * 1000, // 8 hours
-      });
+      res.cookie('token', result.token, sessionCookieOptions());
 
       return res.status(200).json({
         message: 'Google login successful.',
@@ -88,7 +75,7 @@ export class AuthController {
         });
       }
 
-      if (error instanceof Error && 'status' in error && (error as Error & { status?: number }).status === 401) {
+      if (error instanceof HttpError && error.status === 401) {
         return res.status(401).json({
           message: 'Google authentication failed.',
         });
@@ -100,11 +87,7 @@ export class AuthController {
 
   logout = async (req: Request, res: Response, next: NextFunction) => {
     try {
-      res.clearCookie('token', {
-        httpOnly: true,
-        sameSite: 'lax',
-        secure: process.env.NODE_ENV === 'production',
-      });
+      res.clearCookie('token', sessionCookieOptions({ withMaxAge: false }));
 
       return res.status(200).json({
         message: 'Logged out successfully.',

@@ -1,4 +1,5 @@
 import { useCallback, useState } from "react";
+import { CURRENCY } from "../../config/currency";
 import { useOutletContext } from "react-router-dom";
 import AdminShopDecisionDialog from "../../components/shop/AdminShopDecisionDialog";
 import { AdminShopNav, buttonClass, panelClass, ShopError, ShopHeading, ShopLoading, ShopPagination, ShopStatus, titleClass } from "../../components/shop/ShopUi";
@@ -71,7 +72,7 @@ export default function AdminShopRedemptionsPage() {
           <div className="min-w-0 space-y-1">
             <h3 className="break-words font-bold text-ink">{order.itemSnapshot.title}</h3>
             <p className="break-words text-sm text-muted">{order.learnerName} · {tierLabels[order.tier]} · {formatShopDate(order.requestedAt)}</p>
-            <p className="text-sm font-semibold text-accent">{formatNumber(order.itemSnapshot.priceVnd)} VND · {formatNumber(order.coinsSpent)} Đô la Đạt</p>
+            <p className="text-sm font-semibold text-accent">{formatNumber(order.itemSnapshot.priceVnd)} VND · {formatNumber(order.coinsSpent)} {CURRENCY}</p>
             {order.rejectionReason && <p className="whitespace-pre-wrap break-words text-sm text-muted">Lý do từ chối: {order.rejectionReason}</p>}
           </div>
           <div className="flex flex-wrap items-center gap-2">

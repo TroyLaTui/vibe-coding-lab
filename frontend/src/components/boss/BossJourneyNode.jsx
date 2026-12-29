@@ -16,8 +16,7 @@ export default function BossJourneyNode({ boss, isNext = false }) {
         <BossCharacter pose={boss.passed ? "defeated" : boss.unlocked ? "idle" : "intro"} />
       </div>
       <div className="boss-journey__content">
-        <div className="boss-journey__eyebrow"><span className="boss-journey__diamond" /> Trận kiểm tra · Chặng {boss.groupIndex}</div>
-        <p className="boss-journey__kicker">{isNext ? "Bài tiếp theo · Boss Battle" : "Boss Battle"}</p>
+        <div className="boss-journey__eyebrow"><span className="boss-journey__diamond" /> {isNext ? "Bài tiếp theo · " : ""}Trận Boss chặng {boss.groupIndex}</div>
         <h3>{boss.name}</h3>
         <p className="boss-journey__range">Thử thách kiến thức Level {boss.sourceStart}–{boss.sourceEnd}</p>
         {boss.passed ? (
@@ -26,10 +25,10 @@ export default function BossJourneyNode({ boss, isNext = false }) {
             <span className="boss-journey__stars" aria-label={`${boss.bestStars} trên 3 sao tốt nhất`}>
               {[0, 1, 2].map((i) => <Star key={i} filled={i < boss.bestStars} />)}
             </span>
-            <span className="boss-journey__score">Tốt nhất: {boss.bestScore}/10</span>
+            <span className="boss-journey__score">Tốt nhất: {boss.bestScore}/{boss.questionCount ?? 10}</span>
           </div>
         ) : boss.unlocked ? (
-          <p className="boss-journey__status">Sân đấu đã mở. Bạn sẵn sàng chưa?</p>
+          <p className="boss-journey__status">{boss.activeAttempt ? `Đang làm · ${boss.activeAttempt.done}/${boss.activeAttempt.total}${boss.activeAttempt.deadlineAt ? " · đồng hồ đang chạy" : ""}` : "Bài thi đã mở. Em sẵn sàng chưa?"}</p>
         ) : (
           <p className="boss-journey__status boss-journey__status--locked">
             <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden><rect x="5" y="10" width="14" height="11" rx="2" /><path d="M8 10V7a4 4 0 0 1 8 0v3" /></svg>
@@ -38,7 +37,7 @@ export default function BossJourneyNode({ boss, isNext = false }) {
         )}
         {boss.unlocked && (
           <Link className="boss-journey__cta" to={`/bosses/${boss.id}`}>
-            {boss.passed ? "Đánh lại" : "Vào trận Boss"}
+            {boss.activeAttempt ? "Làm tiếp" : boss.passed ? "Thi lại" : "Vào trận Boss"}
             <span aria-hidden>↗</span>
           </Link>
         )}

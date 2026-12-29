@@ -1,6 +1,10 @@
+import { randomUUID } from 'node:crypto';
 import { QuestionType } from '@prisma/client';
 import { prisma } from '../config/prisma';
-import { BossService } from '../services/bossService';
+import { defaultBossMinutes } from '../config/examConfig';
+import { AttemptEngine } from '../services/attemptEngine';
+import { finalizeExpiredAttempts } from '../services/attemptExpiry';
+import { BossService, bossAttemptAdapter } from '../services/bossService';
 import { StreakService } from '../services/streakService';
 import { ProgressionService } from '../services/progressionService';
 import { LevelService } from '../services/levelService';
@@ -15,6 +19,10 @@ const { seedBoss } = require('../../prisma/bossSeed') as { seedBoss: (db: typeof
 jest.setTimeout(60000);
 
 const service = new BossService();
+const engine = new AttemptEngine(bossAttemptAdapter);
+const draft = (userId: string, attemptId: string, questionId: string, answer: unknown, revision = 1, flagged = false) =>
+  engine.saveDraft(userId, attemptId, { questionId, answer, revision, flagged });
+const submit = async (userId: string, attemptId: string) => (await engine.submit(userId, attemptId)).body as any;
 const specs = [
   { type: QuestionType.MULTIPLE_CHOICE, payload: { options: ['a', 'b', 'c'], hint: 'secret' }, correct: 1, wrong: 0 },
   { type: QuestionType.FILL_BLANK, payload: { sentence: 'She ___.' }, correct: 'plays', wrong: 'play' },
@@ -69,13 +77,12 @@ describe('Boss progression and attempts (PostgreSQL)', () => {
   async function finish(correctCount: number) {
     const started = await service.start(userId, bossId);
     const questions = await prisma.bossAttemptQuestion.findMany({ where: { attemptId: started.id }, orderBy: { position: 'asc' } });
-    let last: any;
     for (let i = 0; i < questions.length; i++) {
       const q = questions[i];
       const spec = specs[levelIds.indexOf(q.sourceLevelId)];
-      last = await service.answer(userId, started.id, q.id, i < correctCount ? spec.correct : spec.wrong);
+      await draft(userId, started.id, q.id, i < correctCount ? spec.correct : spec.wrong);
     }
-    return { started, questions, last };
+    return { started, questions, last: await submit(userId, started.id) };
   }
 
   it('locks Boss until all five source levels pass; blocks level 6 until Boss passes', async () => {
@@ -148,15 +155,17 @@ describe('Boss progression and attempts (PostgreSQL)', () => {
   it('creates ten snapshots, exactly two per source, resumes, hides answers and enforces ownership', async () => {
     await passSources();
     const attempt = await service.start(userId, bossId);
-    expect(attempt.totalQuestions).toBe(10);
-    expect(attempt.currentQuestion).not.toHaveProperty('correctAnswer');
-    expect((attempt.currentQuestion?.payload as any).hint).toBeUndefined();
+    expect(attempt.questions).toHaveLength(10);
+    expect(attempt.mode).toBe('EXAM');
+    expect(attempt.deadlineAt!.getTime() - attempt.startedAt.getTime()).toBe(defaultBossMinutes() * 60_000);
+    expect(JSON.stringify(attempt)).not.toMatch(/secret|correctAnswer|isCorrect|Learn the rule/);
     expect((await service.start(userId, bossId)).id).toBe(attempt.id);
     const questions = await prisma.bossAttemptQuestion.findMany({ where: { attemptId: attempt.id } });
     expect(questions).toHaveLength(10);
     for (const id of levelIds.slice(0, 5)) expect(questions.filter(q => q.sourceLevelId === id)).toHaveLength(2);
     await expect(service.getAttempt(otherUserId, attempt.id)).rejects.toMatchObject({ status: 404 });
-    await expect(service.answer(otherUserId, attempt.id, questions[0].id, specs[0].correct)).rejects.toMatchObject({ status: 404 });
+    await expect(draft(otherUserId, attempt.id, questions[0].id, specs[0].correct)).rejects.toMatchObject({ status: 404 });
+    await expect(submit(otherUserId, attempt.id)).rejects.toMatchObject({ status: 404 });
   });
 
   it('concurrent starts resume one active attempt', async () => {
@@ -175,16 +184,23 @@ describe('Boss progression and attempts (PostgreSQL)', () => {
     const boss = await request(app).get(`/api/bosses/${bossId}`).set('Cookie', cookie).expect(200);
     expect(boss.body).toMatchObject({ id: bossId, unlocked: true });
     const started = await request(app).post(`/api/bosses/${bossId}/attempts`).set('Cookie', cookie).expect(200);
-    expect(started.body.currentQuestion).not.toHaveProperty('correctAnswer');
-    expect(started.body.currentQuestion).not.toHaveProperty('explanation');
-    const attemptId = started.body.id;
-    const fetched = await request(app).get(`/api/boss-attempts/${attemptId}`).set('Cookie', cookie).expect(200);
-    expect(fetched.body.currentQuestion.id).toBe(started.body.currentQuestion.id);
-    await request(app).post(`/api/boss-attempts/${attemptId}/answers`).set('Cookie', cookie).send({ questionId: started.body.currentQuestion.id, answer: { invalid: true } }).expect(400);
-    const question = await prisma.bossAttemptQuestion.findUniqueOrThrow({ where: { id: started.body.currentQuestion.id } });
-    const graded = await request(app).post(`/api/boss-attempts/${attemptId}/answers`).set('Cookie', cookie).send({ questionId: question.id, answer: question.correctAnswer }).expect(200);
-    expect(graded.body).toMatchObject({ isCorrect: true, explanation: 'Learn the rule.' });
-    expect(graded.body.nextQuestion).not.toHaveProperty('correctAnswer');
+    const url = `/api/attempts/boss/${started.body.id}`;
+    const first = started.body.questions[0];
+    await request(app).put(url + '/draft').set('Cookie', cookie).send({ questionId: first.id, revision: 1, flagged: false, answer: { invalid: true } }).expect(400);
+    const question = await prisma.bossAttemptQuestion.findUniqueOrThrow({ where: { id: first.id } });
+    const saved = await request(app).put(url + '/draft').set('Cookie', cookie)
+      .send({ questionId: first.id, revision: 1, flagged: true, answer: question.correctAnswer }).expect(200);
+    const fetched = await request(app).get(url).set('Cookie', cookie).expect(200);
+    expect(fetched.body.questions[0]).toMatchObject({ id: first.id, answer: question.correctAnswer, flagged: true, confirmed: false });
+    for (const body of [started.body, saved.body, fetched.body]) {
+      expect(JSON.stringify(body)).not.toMatch(/correctAnswer|isCorrect|correctCount|explanation|Learn the rule/);
+    }
+    await request(app).post(url + '/confirm').set('Cookie', cookie).send({ questionId: first.id, answer: question.correctAnswer }).expect(409);
+    await request(app).post(`/api/boss-attempts/${started.body.id}/answers`).set('Cookie', cookie).send({ questionId: first.id, answer: 1 }).expect(410);
+    const done = await request(app).post(url + '/submit').set('Cookie', cookie).expect(200);
+    expect(done.body.questions[0].review).toMatchObject({ isCorrect: true, explanation: 'Learn the rule.' });
+    expect(done.body.result).toMatchObject({ correctCount: 1, total: 10 });
+    expect(done.body.endReason).toBe('SUBMITTED');
   });
 
   it('rejects an insufficient published pool without creating an attempt', async () => {
@@ -206,29 +222,80 @@ describe('Boss progression and attempts (PostgreSQL)', () => {
     expect(after).toEqual(before);
   });
 
-  it('rejects foreign, skipped, malformed and changed answers; identical retry is idempotent', async () => {
+  it('keeps the newest draft whatever the order requests arrive in', async () => {
     await passSources();
     const attempt = await service.start(userId, bossId);
-    const questions = await prisma.bossAttemptQuestion.findMany({ where: { attemptId: attempt.id }, orderBy: { position: 'asc' } });
-    const first = questions[0];
-    await expect(service.answer(userId, attempt.id, 'foreign', 1)).rejects.toMatchObject({ status: 400 });
-    await expect(service.answer(userId, attempt.id, questions[1].id, 1)).rejects.toMatchObject({ status: 409 });
-    await expect(service.answer(userId, attempt.id, first.id, { bad: true })).rejects.toMatchObject({ status: 400 });
+    const [first, second] = await prisma.bossAttemptQuestion.findMany({ where: { attemptId: attempt.id }, orderBy: { position: 'asc' } });
     const spec = specs[levelIds.indexOf(first.sourceLevelId)];
-    const accepted = await service.answer(userId, attempt.id, first.id, spec.correct);
-    expect(accepted.isCorrect).toBe(true);
-    expect(accepted.correctAnswer).toEqual(spec.correct);
-    expect(accepted.explanation).toBe('Learn the rule.');
-    const retry = await service.answer(userId, attempt.id, first.id, spec.correct);
-    expect(retry.duplicate).toBe(true);
-    expect((await prisma.bossAttempt.findUniqueOrThrow({ where: { id: attempt.id } })).correctCount).toBe(1);
-    await expect(service.answer(userId, attempt.id, first.id, spec.wrong)).rejects.toMatchObject({ status: 409 });
+    await expect(draft(userId, attempt.id, 'foreign', 1)).rejects.toMatchObject({ status: 400 });
+    await expect(draft(userId, attempt.id, first.id, { bad: true })).rejects.toMatchObject({ status: 400 });
+    // Free navigation: any question, any order, changed as often as the student likes.
+    expect((await draft(userId, attempt.id, second.id, null, 1, true)).status).toBe(200);
+    expect((await draft(userId, attempt.id, first.id, spec.wrong, 1)).status).toBe(200);
+    expect((await draft(userId, attempt.id, first.id, spec.correct, 3)).status).toBe(200);
+    expect(await draft(userId, attempt.id, first.id, spec.wrong, 2)).toMatchObject({ status: 409, body: { code: 'DRAFT_STALE', question: { answer: spec.correct, revision: 3 } } });
+    expect((await draft(userId, attempt.id, first.id, spec.correct, 3)).status).toBe(200);
+    const view = await service.getAttempt(userId, attempt.id);
+    expect(view.questions[0].answer).toEqual(spec.correct);
+    expect(view.questions[1]).toMatchObject({ answer: null, flagged: true });
+    const result = await submit(userId, attempt.id);
+    expect(result.result).toMatchObject({ correctCount: 1 });
+    expect(await draft(userId, attempt.id, first.id, spec.wrong, 9)).toMatchObject({ status: 409, body: { code: 'ATTEMPT_ENDED' } });
+  });
+
+  it('finalizes on time without the browser, keeps saved drafts and pays once', async () => {
+    await passSources();
+    const { id } = await service.start(userId, bossId);
+    const questions = await prisma.bossAttemptQuestion.findMany({ where: { attemptId: id } });
+    for (const q of questions) await draft(userId, id, q.id, specs[levelIds.indexOf(q.sourceLevelId)].correct);
+    const deadlineAt = new Date(Date.now() - 1000);
+    await prisma.bossAttempt.update({ where: { id }, data: { startedAt: new Date(Date.now() - 60_000), deadlineAt } });
+    const late = draft(userId, id, questions[0].id, specs[levelIds.indexOf(questions[0].sourceLevelId)].wrong, 2);
+    const results = await Promise.all([late, submit(userId, id), submit(userId, id), finalizeExpiredAttempts(), service.start(userId, bossId)]);
+    expect(results[0]).toMatchObject({ status: 409, body: { code: 'ATTEMPT_ENDED', attempt: { endReason: 'TIMEOUT' } } });
+    expect(await prisma.bossAttempt.findUnique({ where: { id } })).toMatchObject({ status: 'COMPLETED', endReason: 'TIMEOUT', correctCount: 10, completedAt: deadlineAt });
+    expect(await prisma.coinTransaction.count({ where: { userId } })).toBe(1);
+    expect((await prisma.user.findUniqueOrThrow({ where: { id: userId } })).coinBalance).toBe(60);
+    expect(await prisma.dailyActivity.aggregate({ where: { userId }, _sum: { attempts: true } })).toMatchObject({ _sum: { attempts: 1 } });
+  });
+
+  it('sweeps an untouched exam without counting a learning day, and never re-times an old attempt', async () => {
+    await passSources();
+    const { id } = await service.start(userId, bossId);
+    await prisma.bossAttempt.update({ where: { id }, data: { deadlineAt: new Date(Date.now() - 1) } });
+    expect((await finalizeExpiredAttempts()).finalized).toBeGreaterThanOrEqual(1);
+    expect(await prisma.bossAttempt.findUnique({ where: { id } })).toMatchObject({ status: 'COMPLETED', correctCount: 0, endReason: 'TIMEOUT' });
+    expect(await prisma.dailyActivity.count({ where: { userId } })).toBe(0);
+    // An attempt from before timed exams: three answers already locked, no deadline.
+    const old = await service.start(userId, bossId);
+    const rows = await prisma.bossAttemptQuestion.findMany({ where: { attemptId: old.id }, orderBy: { position: 'asc' } });
+    for (const q of rows.slice(0, 3)) await prisma.bossAttemptQuestion.update({ where: { id: q.id }, data: {
+      submittedAnswer: specs[levelIds.indexOf(q.sourceLevelId)].correct as any, isCorrect: true, answeredAt: new Date() } });
+    await prisma.bossAttempt.update({ where: { id: old.id }, data: { startedAt: new Date('2026-01-01'), deadlineAt: null, currentPosition: 4, correctCount: 3 } });
+    await finalizeExpiredAttempts();
+    const view = await service.start(userId, bossId);
+    expect(view).toMatchObject({ id: old.id, status: 'ACTIVE', deadlineAt: null });
+    expect(view.questions.map(q => q.confirmed)).toEqual([true, true, true, false, false, false, false, false, false, false]);
+    expect(await draft(userId, old.id, rows[0].id, specs[levelIds.indexOf(rows[0].sourceLevelId)].wrong, 5)).toMatchObject({ status: 409, body: { code: 'ANSWER_LOCKED' } });
+    expect((await submit(userId, old.id)).result).toMatchObject({ correctCount: 3 });
+  });
+
+  it('records each departure once and never lets it affect the score', async () => {
+    await passSources();
+    const { id } = await service.start(userId, bossId);
+    const eventId = randomUUID();
+    await engine.recordFocus(userId, id, { eventId, type: 'TAB_HIDDEN' });
+    await engine.recordFocus(userId, id, { eventId, type: 'TAB_HIDDEN', awayMs: 4000 });
+    expect(await prisma.attemptFocusEvent.findMany({ where: { bossAttemptId: id } })).toEqual([expect.objectContaining({ type: 'TAB_HIDDEN', awayMs: 4000 })]);
+    await submit(userId, id);
+    expect((await engine.recordFocus(userId, id, { eventId: randomUUID(), type: 'FULLSCREEN_EXIT' })).body).toEqual({ recorded: false });
+    expect(await prisma.attemptFocusEvent.count({ where: { bossAttemptId: id } })).toBe(1);
   });
 
   it.each([[6, false, 0, 40], [7, true, 1, 0], [8, true, 2, 0], [9, true, 3, 0], [10, true, 3, 0]])('grades %i/10 with correct pass, stars and final HP', async (score, passed, stars, hp) => {
     await passSources();
     const { last } = await finish(score as number);
-    expect(last.result).toMatchObject({ score, passed, stars, bossHp: hp, coinAwarded: score === 10 ? 60 : 0 });
+    expect(last.result).toMatchObject({ score: (score as number) * 10, correctCount: score, passed, stars, bossHp: hp, coinAwarded: score === 10 ? 60 : 0 });
     const progress = await prisma.bossProgress.findUniqueOrThrow({ where: { userId_bossId: { userId, bossId } } });
     expect(progress.bestScore).toBe(score);
     expect(progress.bestStars).toBe(stars);
@@ -245,11 +312,12 @@ describe('Boss progression and attempts (PostgreSQL)', () => {
     const questions = await prisma.bossAttemptQuestion.findMany({ where: { attemptId: attempt.id }, orderBy: { position: 'asc' } });
     for (const q of questions.slice(0, 9)) {
       const spec = specs[levelIds.indexOf(q.sourceLevelId)];
-      await service.answer(userId, attempt.id, q.id, spec.correct);
+      await draft(userId, attempt.id, q.id, spec.correct);
     }
     const last = questions[9];
     const answer = specs[levelIds.indexOf(last.sourceLevelId)].correct;
-    const [a, b] = await Promise.all([service.answer(userId, attempt.id, last.id, answer), service.answer(userId, attempt.id, last.id, answer)]);
+    await draft(userId, attempt.id, last.id, answer);
+    const [a, b] = await Promise.all([submit(userId, attempt.id), submit(userId, attempt.id)]);
     expect(a.result).toEqual(b.result);
     expect(await prisma.bossProgress.count({ where: { userId, bossId } })).toBe(1);
     expect((await prisma.bossAttempt.findUniqueOrThrow({ where: { id: attempt.id } })).correctCount).toBe(10);
@@ -262,12 +330,12 @@ describe('Boss progression and attempts (PostgreSQL)', () => {
     expect(await prisma.coinTransaction.count({ where: { userId } })).toBe(1);
   });
 
-  it('rolls back the final Boss answer if recording streak activity fails', async () => {
+  it('rolls back the Boss submission if recording streak activity fails', async () => {
     await passSources();
     const attempt = await service.start(userId, bossId);
     const questions = await prisma.bossAttemptQuestion.findMany({ where: { attemptId: attempt.id }, orderBy: { position: 'asc' } });
     for (const q of questions.slice(0, 9)) {
-      await service.answer(userId, attempt.id, q.id, specs[levelIds.indexOf(q.sourceLevelId)].correct);
+      await draft(userId, attempt.id, q.id, specs[levelIds.indexOf(q.sourceLevelId)].correct);
     }
     const last = questions[9];
     const answer = specs[levelIds.indexOf(last.sourceLevelId)].correct;
@@ -277,16 +345,17 @@ describe('Boss progression and attempts (PostgreSQL)', () => {
       throw new Error('Activity write failed');
     });
     try {
-      await expect(service.answer(userId, attempt.id, last.id, answer)).rejects.toThrow('Activity write failed');
+      await draft(userId, attempt.id, last.id, answer);
+      await expect(submit(userId, attempt.id)).rejects.toThrow('Activity write failed');
     } finally {
       failure.mockRestore();
     }
-    expect(await prisma.bossAttempt.findUnique({ where: { id: attempt.id } })).toMatchObject({ status: 'ACTIVE', currentPosition: 10 });
+    expect(await prisma.bossAttempt.findUnique({ where: { id: attempt.id } })).toMatchObject({ status: 'ACTIVE', correctCount: 0 });
     expect(await prisma.bossProgress.count({ where: { userId } })).toBe(0);
     expect(await prisma.dailyActivity.count({ where: { userId } })).toBe(0);
     expect(await prisma.streakState.findUnique({ where: { userId } })).toBeNull();
     expect(await prisma.coinTransaction.count({ where: { userId } })).toBe(0);
-    expect((await service.answer(userId, attempt.id, last.id, answer)).result).toMatchObject({ score: 10, coinAwarded: 60 });
+    expect((await submit(userId, attempt.id)).result).toMatchObject({ score: 100, coinAwarded: 60 });
   });
 
   it('awards Boss Coin after a prior 7/10 and never pays a replay', async () => {

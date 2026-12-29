@@ -14,6 +14,8 @@ import { dashboardRoutes } from './routes/dashboardRoutes';
 import { teacherQuestionRoutes } from './routes/teacherQuestionRoutes';
 import { shopRoutes } from './routes/shopRoutes';
 import { adminShopRoutes } from './routes/adminShopRoutes';
+import { attemptRoutes } from './routes/attemptRoutes';
+import { classroomRoutes, teacherClassroomRoutes } from './routes/classroomRoutes';
 
 export const app = express();
 // Vercel terminates HTTPS in front of the Node function.
@@ -50,10 +52,13 @@ app.use('/api/admin/shop', adminShopRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/api/shop', shopRoutes);
 app.use('/api/teacher', teacherQuestionRoutes);
+app.use('/api/teacher', teacherClassroomRoutes);
+app.use('/api/attempts', attemptRoutes);
 app.use('/api/levels', levelRoutes);
 app.use('/api/leaderboard', leaderboardRoutes);
 app.use('/api/tenses', tenseRoutes);
 app.use('/api', dashboardRoutes);
+app.use('/api', classroomRoutes);
 app.use('/api', bossRoutes);
 
 app.use(errorHandler);

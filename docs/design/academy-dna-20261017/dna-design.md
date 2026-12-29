@@ -315,3 +315,12 @@ Ví dụ state option từ thuộc tính đã có:
 5. Rebuild/test hiện có; chạy fixture so sánh requests/DOM identity; ảnh ba viewport và tất cả state; diff cuối không có backend/schema/curriculum/package-lock. Chỉ nghiệm thu trình bày khi các hàng mục G được kiểm tra tương ứng.
 
 **ƯỚC LƯỢNG công sức:** khoảng3–5 ngày frontend gồm polish và hồi quy trên fixture; cộng1–2 ngày QA thiết bị/font/accessibility nếu có thiết bị/tài khoản test. Đây là ước lượng chưa xác minh theo năng lực đội/ngày làm, không phải cam kết. User test với học sinh và integration DB test là đầu việc riêng. Bản tài liệu này không tuyên bố ứng dụng hay thiết kế đã sẵn sàng deploy.
+
+# I. Quy ước giao diện đang dùng (29/12/2026)
+
+- **Chữ:** gọi học sinh là "em", giáo viên là "bạn". Câu ngắn, không song ngữ trùng. Tên phần thưởng lấy từ `config/currency.js`.
+- **Nút:** mỗi màn hình một nút chính màu xanh; nút phụ viền; việc ít dùng là chữ gạch chân. Vùng chạm tối thiểu 44px.
+- **Trạng thái:** dùng `StatePanel` cho tải, trống và lỗi. Lỗi luôn có "Thử lại" gọi API thật; không thay số chưa biết bằng 0.
+- **Làm bài:** chỉ nút chính mới chốt hoặc nộp. Đúng, sai, đang mở, đánh dấu phân biệt bằng viền, biểu tượng và chữ, không chỉ bằng màu.
+- **Hộp thoại:** dùng `Dialog`, ở giữa trên máy tính, dưới đáy trên điện thoại cho danh sách câu. Hành động không hoàn tác được phải có xác nhận.
+- **Mobile:** khối phụ thu gọn bằng `Fold`; thanh nút làm bài luôn ở đáy màn hình.

@@ -1,11 +1,36 @@
 import { useEffect, useRef, useState } from "react";
 
+import { CURRENCY } from "../../config/currency";
+import Button from "../ui/Button";
+import Dialog from "../ui/Dialog";
 import { getErrorMessage } from "../../services/api";
 import { buyStreakFreeze, clearFreezePurchaseId, fetchDashboard, getFreezePurchaseId } from "../../services/dashboardService";
-import { Activity, formatNumber, Milestones, Ranking, SectionTitle, Stats } from "./OutcomesSections";
+import { Activity, formatNumber, Milestones, Ranking, Stats } from "./OutcomesSections";
 import "./outcomes.css";
 
+function FreezeDialog({ data, busy, error, errorRef, onClose, onConfirm }) {
+  const { coins, freeze } = data;
+  const missing = Math.max(0, freeze.price - coins);
+  return <Dialog title="Mua Streak Freeze" busy={busy} onClose={onClose}>
+    <form onSubmit={onConfirm}>
+      <p>Mỗi lượt giữ chuỗi cho em khi bỏ lỡ một ngày.</p>
+      <dl className="price-list">
+        <div><dt>Giá</dt><dd>{formatNumber(freeze.price)} {CURRENCY}</dd></div>
+        <div><dt>Số dư hiện tại</dt><dd>{formatNumber(coins)} {CURRENCY}</dd></div>
+        <div data-total="true"><dt>{missing ? "Còn thiếu" : "Số dư sau khi mua"}</dt><dd>{formatNumber(missing || coins - freeze.price)} {CURRENCY}</dd></div>
+      </dl>
+      {missing > 0 && <p className="notice">Em chưa đủ {CURRENCY}. Điểm danh và làm bài để tích lũy thêm nhé.</p>}
+      {error && <p className="notice notice--error" role="alert" tabIndex={-1} ref={errorRef}>{error}</p>}
+      <div className="dialog-buttons">
+        <Button type="button" variant="secondary" autoFocus disabled={busy} onClick={onClose}>Đóng</Button>
+        <Button type="submit" disabled={busy || missing > 0}>{busy ? "Đang mua…" : "Xác nhận mua"}</Button>
+      </div>
+    </form>
+  </Dialog>;
+}
+
 export default function OutcomesDashboard({ userId, onBalance }) {
+  const [buying, setBuying] = useState(false);
   const [data, setData] = useState(null);
   const [retry, setRetry] = useState(0);
   const [loadError, setLoadError] = useState("");
@@ -14,17 +39,13 @@ export default function OutcomesDashboard({ userId, onBalance }) {
   const action = useRef(false);
   const mounted = useRef(false);
   const errorRef = useRef(null);
-  const dialog = useRef(null);
   const purchaseId = useRef(null);
   const buyError = useRef(null);
 
   useEffect(() => {
     mounted.current = true;
-    return () => {
-      mounted.current = false;
-      onBalance(null);
-    };
-  }, [onBalance]);
+    return () => { mounted.current = false; };
+  }, []);
 
   useEffect(() => {
     let active = true;
@@ -67,16 +88,16 @@ export default function OutcomesDashboard({ userId, onBalance }) {
   function showFreeze() {
     if (!purchaseId.current) purchaseId.current = getFreezePurchaseId(userId);
     setNotice(null);
-    dialog.current.showModal();
+    setBuying(true);
   }
 
   async function confirmFreeze(event) {
     event.preventDefault();
-    const succeeded = await act("freeze", () => buyStreakFreeze(purchaseId.current), "Đã mua 1 lượt Streak Freeze.");
+    const succeeded = await act("freeze", () => buyStreakFreeze(purchaseId.current), `Đã mua 1 lượt Streak Freeze với ${formatNumber(data.freeze.price)} ${CURRENCY}.`);
     if (!succeeded) return;
     clearFreezePurchaseId(userId, purchaseId.current);
     purchaseId.current = null;
-    dialog.current.close();
+    setBuying(false);
   }
 
   if (loadError) return <div className="card detail-card" role="alert">
@@ -94,23 +115,10 @@ export default function OutcomesDashboard({ userId, onBalance }) {
     <Stats data={data} pending={pending} act={act} openFreeze={showFreeze} />
     <div className="dashboard-grid">
       <Activity data={data} />
-      <Ranking />
+      <Ranking compact />
     </div>
     <Milestones milestones={data.milestones} pending={pending} act={act} />
-    <dialog className="card freeze-dialog" ref={dialog} aria-labelledby="freeze-title"
-      onCancel={event => { if (action.current) event.preventDefault(); }}>
-      <form onSubmit={confirmFreeze}>
-        <SectionTitle icon="snow" tone="blue" title={<span id="freeze-title">Mua Streak Freeze</span>}
-          subtitle="Giữ chuỗi nếu bạn quay lại học hoặc điểm danh sau khi bỏ lỡ một ngày." />
-        <p>Giá <strong>{formatNumber(data.freeze.price)} Đô la Đạt</strong> mỗi lượt.</p>
-        {notice?.id === "freeze" && <p className="outcomes-notice" role="alert" tabIndex={-1} ref={buyError}>{notice.message}</p>}
-        <div className="dialog-actions">
-          <button type="button" className="button secondary" autoFocus disabled={!!pending} onClick={() => dialog.current.close()}>Đóng</button>
-          <button type="submit" className="button primary" disabled={!!pending || data.coins < data.freeze.price}>
-            {pending === "freeze" ? "Đang mua…" : "Xác nhận mua"}
-          </button>
-        </div>
-      </form>
-    </dialog>
+    {buying && <FreezeDialog data={data} busy={pending === "freeze"} error={notice?.id === "freeze" ? notice.message : ""} errorRef={buyError}
+      onClose={() => setBuying(false)} onConfirm={confirmFreeze} />}
   </>;
 }

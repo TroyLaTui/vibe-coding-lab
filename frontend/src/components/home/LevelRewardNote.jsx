@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
-import { fetchLevelAttempt } from "../../services/levelService";
+import { CURRENCY } from "../../config/currency";
+import { fetchAttempt } from "../../services/attemptService";
 import { coinReasonText } from "../../services/coinReason";
 
 export default function LevelRewardNote({ attemptId }) {
@@ -7,7 +8,7 @@ export default function LevelRewardNote({ attemptId }) {
   useEffect(() => {
     let active = true;
     setOutcome(null);
-    if (attemptId) fetchLevelAttempt(attemptId)
+    if (attemptId) fetchAttempt("level", attemptId)
       .then((attempt) => { if (active && attempt.status === "COMPLETED") setOutcome({ id: attemptId, result: attempt.result }); })
       .catch(() => { /* Keep history usable; never invent a reward state. */ });
     return () => { active = false; };
@@ -16,7 +17,7 @@ export default function LevelRewardNote({ attemptId }) {
   const result = outcome?.id === attemptId ? outcome.result : null;
   return <p className="level-reward-note">{result
     ? result.coinReason === "FIRST_PERFECT" && result.coinAwarded > 0
-      ? `Đã nhận ${result.coinAwarded} Coin ở lượt perfect này.`
+      ? `Đã nhận ${result.coinAwarded} ${CURRENCY} ở lượt 10/10.`
       : coinReasonText(result.coinReason, result.coinAwarded ?? 0)
-    : "Đã có kết quả perfect. Xem bài đã làm để kiểm tra thưởng Coin."}</p>;
+    : `Đã đạt 10/10. Mở bài đã làm để xem ${CURRENCY} đã nhận.`}</p>;
 }

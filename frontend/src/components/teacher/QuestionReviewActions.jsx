@@ -1,61 +1,45 @@
-import { useEffect, useId, useRef, useState } from "react";
-import { actionClass, primaryClass, QuestionField } from "./teacherUi";
+import { useState } from "react";
+import Button from "../ui/Button";
+import Dialog from "../ui/Dialog";
+import { QuestionField } from "./teacherUi";
 
 const actions = {
-  submit: { title: "Gửi duyệt", note: "Bạn có thể sửa lại nếu quản trị viên trả câu hỏi về." },
-  publish: { title: "Xuất bản", note: "Câu hỏi sẽ có thể được chọn cho các lượt học mới." },
-  reject: { title: "Trả về bản nháp" },
-  archive: { title: "Lưu trữ", note: "Câu sẽ rời ngân hàng của Level. Hệ thống sẽ chặn nếu ngân hàng không còn đủ câu theo yêu cầu." },
+  publishOwn: { title: "Xuất bản", confirm: "Xuất bản", main: true, note: "Câu hỏi vào ngân hàng của bạn và có thể chọn vào bài giao. Sau đó, muốn đổi nội dung bạn tạo bản sửa; bài học sinh đang làm không bị ảnh hưởng." },
+  submit: { title: "Gửi duyệt vào bài học chung", confirm: "Gửi duyệt", note: "Quản trị viên sẽ xem câu này trước khi đưa vào Level cho mọi học sinh. Không cần bước này nếu bạn chỉ giao bài cho lớp mình." },
+  retire: { title: "Ngừng dùng", confirm: "Ngừng dùng", note: "Câu này sẽ không chọn được cho bài mới. Các bài đã giao và kết quả cũ giữ nguyên." },
+  publish: { title: "Duyệt vào bài học chung", confirm: "Duyệt", main: true, note: "Câu hỏi sẽ có thể xuất hiện trong các lượt học mới của Level." },
+  reject: { title: "Trả về bản nháp", confirm: "Trả về" },
+  archive: { title: "Ngừng dùng", confirm: "Ngừng dùng", note: "Câu sẽ rời ngân hàng của Level. Hệ thống sẽ chặn nếu Level không còn đủ câu." },
 };
 
-export default function QuestionReviewActions({ role, status, dirty = false, busy, onAction }) {
+export function availableActions(role, record) {
+  if (role === "TEACHER") {
+    if (record.status === "DRAFT") return ["publishOwn", "submit", "retire"];
+    return record.status === "PUBLISHED" && !record.published ? ["retire"] : [];
+  }
+  if (role !== "ADMIN") return [];
+  return record.status === "IN_REVIEW" ? ["publish", "reject"] : record.status === "PUBLISHED" && record.published ? ["archive"] : [];
+}
+
+export default function QuestionReviewActions({ role, record, busy, onAction, onBefore = () => true }) {
   const [action, setAction] = useState(null);
   const [reason, setReason] = useState("");
-  const dialog = useRef(null);
-  const titleId = useId();
-  const available = role === "TEACHER" && status === "DRAFT" ? ["submit"]
-    : role === "ADMIN" && status === "IN_REVIEW" ? ["publish", "reject"]
-    : role === "ADMIN" && status === "PUBLISHED" ? ["archive"] : [];
-
-  useEffect(() => {
-    if (action && !dialog.current.open) dialog.current.showModal();
-  }, [action]);
-
+  const available = availableActions(role, record);
   if (!available.length) return null;
-
-  const confirm = event => {
-    event.preventDefault();
-    if (!action || busy || (action === "reject" && !reason.trim())) return;
-    dialog.current.close();
-    onAction(action, reason.trim());
-  };
-
-  return (
-    <>
-      <div className="flex flex-wrap items-center gap-2">
-        {available.map(key => (
-          <button key={key} type="button" className={key === "reject" ? actionClass : primaryClass}
-            disabled={busy || (key === "submit" && dirty)} onClick={() => { setReason(""); setAction(key); }}>
-            {actions[key].title}
-          </button>
-        ))}
-        {dirty && role === "TEACHER" && <p className="text-sm text-muted">Lưu thay đổi trước khi gửi duyệt.</p>}
+  const chosen = actions[action];
+  return <>
+    {available.map((key) => <Button key={key} type="button" size="sm" variant={actions[key].main ? "primary" : key === "submit" ? "secondary" : "ghost"} disabled={busy}
+      onClick={() => { if (onBefore(key)) { setReason(""); setAction(key); } }}>{actions[key].title}</Button>)}
+    {chosen && <Dialog title={`${chosen.title}?`} busy={busy} onClose={() => setAction(null)}>
+      {/* Not a form: this dialog also opens inside the question form. */}
+      <div className="grid gap-3.5">
+        {chosen.note && <p>{chosen.note}</p>}
+        {action === "reject" && <QuestionField label="Lý do trả về" as="textarea" rows={4} maxLength={1000} required value={reason} onChange={(event) => setReason(event.target.value)} />}
+        <div className="dialog-buttons">
+          <Button type="button" variant="secondary" onClick={() => setAction(null)}>Hủy</Button>
+          <Button type="button" disabled={busy || (action === "reject" && !reason.trim())} onClick={() => { setAction(null); onAction(action, reason.trim()); }}>{chosen.confirm}</Button>
+        </div>
       </div>
-      <dialog ref={dialog} aria-labelledby={titleId} onClose={() => setAction(null)}
-        className="m-auto w-[calc(100%-2rem)] max-w-md rounded-2xl border border-line bg-surface p-5 text-ink backdrop:bg-night/60 sm:p-6">
-        {action && <form onSubmit={confirm} className="space-y-4">
-          <h2 id={titleId} className="font-display text-lg font-bold">{actions[action].title} câu hỏi?</h2>
-          {actions[action].note && <p className="text-sm text-muted">{actions[action].note}</p>}
-          {action === "reject" && <QuestionField label="Lý do trả về" as="textarea" rows={4} maxLength={1000} required
-            value={reason} onChange={event => setReason(event.target.value)} />}
-          <div className="flex flex-wrap justify-end gap-2">
-            <button type="button" className={actionClass} onClick={() => dialog.current.close()}>Hủy</button>
-            <button type="submit" className={primaryClass} disabled={busy || (action === "reject" && !reason.trim())}>
-              Xác nhận
-            </button>
-          </div>
-        </form>}
-      </dialog>
-    </>
-  );
+    </Dialog>}
+  </>;
 }

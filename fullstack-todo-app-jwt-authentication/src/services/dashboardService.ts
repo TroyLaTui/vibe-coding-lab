@@ -1,4 +1,5 @@
 import { MilestoneKind, Prisma, StreakState } from '@prisma/client';
+import { CURRENCY_NAME } from '../config/currency';
 import { prisma } from '../config/prisma';
 import { dateKey, learnerLevel, learningDate, moveDate, summarizeActivity } from './learningActivity';
 import { StreakService } from './streakService';
@@ -100,7 +101,7 @@ export class DashboardService {
         where: { id: userId, coinBalance: { gte: FREEZE_PRICE } },
         data: { coinBalance: { decrement: FREEZE_PRICE } },
       });
-      if (!balance.count) throw new DashboardError(409, 'Bạn chưa đủ Đô la Đạt để mua Streak Freeze.');
+      if (!balance.count) throw new DashboardError(409, `Bạn chưa đủ ${CURRENCY_NAME} để mua Streak Freeze.`);
       await logCoin(tx, userId, -FREEZE_PRICE, 'STREAK_FREEZE', requestId, rewardKey, 'Mua Streak Freeze');
       await tx.streakState.upsert({
         where: { userId },

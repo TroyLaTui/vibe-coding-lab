@@ -1,75 +1,26 @@
-import { useRef, useState } from "react";
-
-/* ============================================================
-   FILL_BLANK — payload: { sentence: string, hint?: string }
-   answer gửi lên: string. Máy chủ quyết định đáp án đúng từ
-   bản chụp câu hỏi; chuẩn hóa ở giao diện chỉ hỗ trợ nhập liệu.
-   Commit khi blur hoặc nhấn Enter; rỗng (sau trim) thì KHÔNG
-   commit — user vẫn gõ tiếp được hoặc bỏ qua (tự tính sai như
-   MC chưa chọn).
-   ============================================================ */
-
-export default function FillBlankQuestion({ question, selected, locked, onSelect, draftMode = false }) {
-  const [text, setText] = useState(typeof selected === "string" ? selected : "");
-  const inputRef = useRef(null);
-
+/* Only the action bar confirms. Enter is a shortcut for that visible action, except while a
+   Vietnamese input method is still composing a word. */
+export default function FillBlankQuestion({ question, value, onChange, locked, onEnter }) {
+  const text = typeof value === "string" ? value : "";
   const sentence = question.payload?.sentence ?? "";
-  const hint = question.payload?.hint;
-  const parts = sentence.split("___");
-
-  const commit = () => {
-    if (locked) return;
-    const normalized = text.trim().toLowerCase();
-    if (normalized.length > 0) onSelect(normalized);
-  };
-
+  // The prompt often repeats the sentence; showing it twice only adds reading.
+  const repeated = sentence && question.prompt.includes(sentence);
+  const parts = sentence.split(/_{3,}/);
   return (
     <div className="quiz-question">
-      <h2 className="quiz-prompt">
-        {question.prompt}
-      </h2>
-
-      {/* Câu với chỗ trống — hiển thị live chữ đang gõ */}
-      <p className="mt-5 text-lg sm:text-xl font-semibold leading-relaxed text-ink">
-        {parts.map((part, i) => (
-          <span key={i}>
-            {part}
-            {i < parts.length - 1 && (
-              <span className="inline-block min-w-[76px] border-b-2 border-line px-2 text-center text-selected">
-                {text.trim() || "…"}
-              </span>
-            )}
-          </span>
-        ))}
-      </p>
-
-      <div className="mt-6 max-w-sm">
-        <label
-          htmlFor={`fill-${question.id}`}
-          className="block text-sm font-bold text-selected mb-1.5"
-        >
-          Câu trả lời của bạn
-        </label>
-        <input
-          id={`fill-${question.id}`}
-          ref={inputRef}
-          type="text"
-          value={text}
-          disabled={locked}
-          onChange={(e) => {
-            setText(e.target.value);
-            if (draftMode) onSelect(e.target.value.trim().toLowerCase());
-          }}
-          onBlur={draftMode ? undefined : commit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !draftMode) inputRef.current?.blur();
-          }}
-          placeholder="Gõ từ hoặc cụm từ cần điền..."
-          autoComplete="off"
-          className="quiz-fill w-full rounded-xl border border-line bg-surface px-4 py-3 text-ink font-semibold placeholder:text-muted outline-none transition-all duration-200 focus:border-line focus:bg-selected-soft"
-        />
-        {hint && <p className="mt-2 font-sans text-sm text-selected">💡 Gợi ý: {hint}</p>}
-      </div>
+      <h2 className="quiz-prompt">{repeated ? question.prompt.replace(sentence, "").replace(/[\s:]+$/, "") || "Điền vào chỗ trống" : question.prompt}</h2>
+      {sentence && <p className="quiz-sentence">
+        {parts.map((part, i) => <span key={i}>{part}{i < parts.length - 1 && <span className="quiz-gap" data-filled={Boolean(text.trim())}>{text.trim() || "…"}</span>}</span>)}
+      </p>}
+      <label className="quiz-fill-label" htmlFor={`fill-${question.id}`}>Câu trả lời của em</label>
+      <input id={`fill-${question.id}`} type="text" value={text} disabled={locked} maxLength={200}
+        onChange={(event) => onChange(event.target.value === "" ? null : event.target.value)}
+        onKeyDown={(event) => {
+          if (event.key !== "Enter" || event.nativeEvent.isComposing || event.keyCode === 229) return;
+          event.preventDefault();
+          if (!event.repeat) onEnter?.();
+        }}
+        placeholder="Gõ từ hoặc cụm từ" autoComplete="off" autoCapitalize="none" autoCorrect="off" spellCheck={false} enterKeyHint="done" className="quiz-fill" />
     </div>
   );
 }
