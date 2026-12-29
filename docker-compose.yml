@@ -58,3 +58,5 @@ services:
 
 volumes:
   todo_postgres_data:
+    # The deploy script sets POSTGRES_VOLUME when it moves the app to a new database.
+    name: ${POSTGRES_VOLUME:-vibe-coding-lab_todo_postgres_data}

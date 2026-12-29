@@ -51,3 +51,9 @@ The VPS must have SSH password authentication enabled, Docker Compose installed,
 ## Shop catalogue
 
 After `docker compose up`, the deploy job waits for the backend's migrations, then runs `scripts/admin/shop-catalog.sql`. That SQL opens the Shop only when it has no policy yet; once the Shop is configured it changes nothing, so edits made in the admin pages are kept. To change the starting catalogue, edit `scripts/admin/shop-catalog.json`, then run `node scripts/admin/shop-catalog-sql.cjs` and commit both files.
+
+## Lessons and a fresh database
+
+On an empty database the deploy script loads `scripts/deploy/content-present-simple.sql` (the approved Present Simple banks: 5 Levels × 40 questions and the Boss). Regenerate it with `node scripts/deploy/content-sql.cjs` against an empty, migrated `todo_app_coin_test_<n>` database after the banks change.
+
+Run the deploy with **fresh_database** ticked to move the app to a new, empty volume (`POSTGRES_VOLUME` in the server `.env`) with a new database password and `JWT_SECRET`. The old volume is kept and noted in `/opt/vibe-coding-lab-backups/README.txt`. Everyone signs in again, and accounts from the old database do not carry over.
