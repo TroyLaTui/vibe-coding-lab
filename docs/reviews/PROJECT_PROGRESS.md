@@ -47,6 +47,17 @@
 - Khắc phục: đã khôi phục bằng `git restore --source=ddb7708 --worktree -- <paths>`. Các file đã có lại trên đĩa, vẫn bị ignore và không vào index.
 - **Bài học:** đừng checkout commit cũ còn track các file đã chuyển sang ignore. Hãy fast-forward trực tiếp bằng `git fetch origin master:master` khi đang đứng ở branch khác, hoặc backup file local trước.
 
+### Phiên 06 (2026-12-30) — Khóa màn làm bài cho học sinh
+
+Branch `feat/student-play-lockdown` (tạo từ `origin/master`), **đã commit và push, chưa mở PR, chưa deploy**. Chỉ áp dụng cho Level 1–5 và Boss; bài giáo viên giao giữ nguyên.
+
+- `/tenses/:id/levels`: breadcrumb, popup lịch sử, card đều nhau, Boss đưa lên trên, thanh dính khi Boss đang làm dở.
+- Màn làm bài: bắt buộc fullscreen, chặn Back, 3 lần rời màn hình (tính cả tải lại trang) thì tự nộp (`endReason = VIOLATION`, env `VIOLATION_LIMIT`), đồng hồ đếm ngược theo giờ server (Level 20 phút, Boss giữ 15 phút), thanh thời gian.
+- **Migration mới** `20261231000000_level_timer_violations` (thêm `level_attempts.deadline_at`, `end_reason`, `attempt_focus_events.level_attempt_id`). Đã chạy trên `todo_app` local ngày 2026-12-30 (sao lưu: `.local-backups/todo_app-before-level-timer-20261230.dump`); VPS chưa chạy (script deploy tự migrate).
+- Kết quả: backend 527/527, frontend 96/96, validators 35/35, e2e Chrome 5/5 (`cd frontend; npm run test:e2e`, cần `DATABASE_URL` test, `PLAYWRIGHT_MODULE`, backend :4000, Vite :5173 với `VITE_API_URL=""`).
+- Chưa làm: ảnh thật cho 13 món trong cửa hàng (đang chờ chủ dự án đồng ý tải từ Wikimedia Commons).
+- DB test tạo thêm trên PG 18: `todo_app_coin_test_1231`–`1234` (xóa được, xem P-05).
+
 ## 4. Trạng thái toàn bộ mã vấn đề
 
 Mức ưu tiên lấy theo báo cáo 01. Trạng thái dùng các giá trị: DONE, PARTIALLY DONE, PENDING USER ACTION, BLOCKED, NOT STARTED.

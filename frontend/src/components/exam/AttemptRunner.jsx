@@ -64,7 +64,7 @@ function SubmitDialog({ questions, onJump, onClose, onSubmit, busy, error, clock
 }
 
 /** The working screen shared by practice and exams: question, action bar and question list. */
-export default function AttemptRunner({ session, snapshot, renderHeader, clockText, onCompleted, paused = false }) {
+export default function AttemptRunner({ session, snapshot, renderHeader, clockText, onCompleted, paused = false, aside = null, canHandIn = false }) {
   const { attempt, questions, phase, notice, storageOk } = snapshot;
   const practice = attempt.mode === "PRACTICE";
   const [index, setIndex] = useState(() => savedPosition(snapshot));
@@ -141,7 +141,8 @@ export default function AttemptRunner({ session, snapshot, renderHeader, clockTe
     main = { text: "Xem lại và nộp", run: () => setAsking(true), disabled: phase !== "active" };
   }
   const runMain = () => { if (!main.disabled) void main.run(); };
-  const enter = runMain;
+  // Enter inside a text answer only saves it: nobody is moved on by surprise.
+  const saveNow = () => void session.flush();
 
   // Keyboard: letters or numbers choose, arrows move, Enter does the main action.
   const keys = useRef(null);
@@ -177,7 +178,7 @@ export default function AttemptRunner({ session, snapshot, renderHeader, clockTe
           {question.confirmed && question.review
             ? <AnswerReviewQuestion question={question} />
             : <>
-              <QuestionRenderer question={question} value={question.answer} locked={locked} onEnter={enter} onChange={(answer) => session.setAnswer(question.id, answer)} />
+              <QuestionRenderer question={question} value={question.answer} locked={locked} onEnter={saveNow} onChange={(answer) => session.setAnswer(question.id, answer)} />
               {practice && question.hint && <details className="quiz-hint"><summary>Gợi ý</summary><p>{question.hint}</p></details>}
             </>}
           <div className="runner__meta">
@@ -185,22 +186,23 @@ export default function AttemptRunner({ session, snapshot, renderHeader, clockTe
             {flag}
           </div>
         </section>
-        <aside className="runner__side academy-card">{palette}
-          <p className="runner__keys"><strong>Phím tắt</strong> {question.type === "MULTIPLE_CHOICE" ? "A–D chọn đáp án · " : question.type === "TRUE_FALSE_NOT_GIVEN" ? "T, F, N chọn · " : ""}← → đổi câu · Enter {practice && !question.confirmed ? "chốt đáp án" : "đi tiếp"}</p>
+        <aside className="runner__side academy-card">{aside}{palette}
+          <p className="runner__keys"><strong>Phím tắt</strong> {question.type === "MULTIPLE_CHOICE" ? "A–D chọn đáp án · " : question.type === "TRUE_FALSE_NOT_GIVEN" ? "T, F, N chọn · " : ""}← → đổi câu · Enter {question.type === "FILL_BLANK" && !question.confirmed ? "trong ô chữ chỉ lưu đáp án" : practice && !question.confirmed ? "chốt đáp án" : "đi tiếp"}</p>
         </aside>
       </div>
       {error && !asking && <p role="alert" className="notice notice--error runner__error">{error}</p>}
       <div className="runner__bar">
         <div className="runner__bar-inner">
-          <Button type="button" variant="secondary" className="runner__prev" data-hidden={index === 0} disabled={index === 0} onClick={() => go(index - 1)}><span aria-hidden="true">←</span> Câu trước</Button>
+          <Button type="button" variant="secondary" className="runner__prev" disabled={index === 0} onClick={() => go(index - 1)}><span aria-hidden="true">←</span> Câu trước</Button>
           <button type="button" className="runner__list" aria-haspopup="dialog" onClick={() => setListOpen(true)}>Danh sách câu<strong>{index + 1}/{questions.length}</strong></button>
           {skip && <Button type="button" variant="secondary" className="runner__skip" title={skip.hint} onClick={skip.run}>{skip.text}</Button>}
           <Button type="button" className="runner__main" ref={mainButton} disabled={main.disabled} onClick={runMain}>{main.text}</Button>
         </div>
       </div>
       {listOpen && <Dialog title="Danh sách câu" className="ui-dialog--sheet" closeLabel="Đóng danh sách câu" onClose={() => setListOpen(false)}>
+        {aside}
         {palette}
-        {!practice && <Button type="button" className="mt-4 w-full" onClick={() => { setListOpen(false); setAsking(true); }}>Nộp bài</Button>}
+        {(!practice || (canHandIn && !everyConfirmed)) && <Button type="button" className="mt-4 w-full" onClick={() => { setListOpen(false); setAsking(true); }}>Nộp bài</Button>}
         {everyConfirmed && <Button type="button" className="mt-4 w-full" disabled={submitting} onClick={finish}>Hoàn thành bài</Button>}
       </Dialog>}
       {asking && phase !== "ended" && <SubmitDialog questions={questions} clock={clockText} busy={submitting || phase === "submitting" || phase === "expired"} error={error}

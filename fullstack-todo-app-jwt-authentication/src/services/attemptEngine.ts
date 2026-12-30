@@ -14,7 +14,7 @@ import { canonicalAnswer, gradeAnswer, hasAnswer, publicPayload, validAnswer, va
  */
 export type Tx = Prisma.TransactionClient;
 export type AttemptMode = 'PRACTICE' | 'EXAM';
-export type EndReason = 'SUBMITTED' | 'TIMEOUT';
+export type EndReason = 'SUBMITTED' | 'TIMEOUT' | 'VIOLATION';
 
 export interface StoredQuestion {
   id: string;
@@ -44,6 +44,8 @@ export interface StoredAttempt {
   deadlineAt: Date | null;
   completedAt: Date | null;
   endReason: string | null;
+  /** Times the screen was left; only filled where a limit applies. */
+  violations?: number;
   questions: StoredQuestion[];
   /** Kind-specific public fields, merged into the response as they are. */
   extra: Record<string, unknown>;
@@ -65,7 +67,11 @@ export interface AttemptAdapter {
   updateQuestion(tx: Tx, questionId: string, change: Prisma.LevelAttemptQuestionUncheckedUpdateInput, at: Date): Promise<unknown>;
   finish(tx: Tx, attempt: StoredAttempt, outcome: Outcome): Promise<void>;
   /** Present only where leaving the exam screen is recorded. */
-  focusOwner?(attemptId: string): { bossAttemptId: string } | { assignmentAttemptId: string };
+  focusOwner?(attemptId: string): { levelAttemptId: string } | { bossAttemptId: string } | { assignmentAttemptId: string };
+  /** Present only where leaving the screen too often submits the attempt. */
+  violationLimit?(): number;
+  /** A practice attempt that may be handed in with questions still open. */
+  allowEarlySubmit?: boolean;
 }
 
 /** A reply that must not roll the transaction back (an expired attempt stays finalized). */
@@ -114,6 +120,7 @@ function publicAttempt(attempt: StoredAttempt, now: Date) {
     serverNow: now, startedAt: attempt.startedAt, deadlineAt: attempt.deadlineAt,
     completedAt: attempt.completedAt, endReason: attempt.endReason,
     ...attempt.extra,
+    ...(attempt.violations === undefined ? {} : { violations: attempt.violations }),
     questions: attempt.questions.map(q => viewQuestion(attempt, q)),
     result: attempt.status === 'COMPLETED' ? attempt.result : null,
   };
@@ -157,7 +164,8 @@ export class AttemptEngine {
 
   private ended(attempt: StoredAttempt): Reply {
     const message = attempt.status === 'ABANDONED' ? 'Lượt này đã được thay bằng lượt làm lại.'
-      : attempt.endReason === 'TIMEOUT' ? 'Đã hết giờ. Bài đã được nộp tự động.' : 'Bài này đã được nộp.';
+      : attempt.endReason === 'TIMEOUT' ? 'Đã hết giờ. Bài đã được nộp tự động.'
+      : attempt.endReason === 'VIOLATION' ? 'Em đã rời màn hình quá số lần cho phép. Bài đã được nộp tự động.' : 'Bài này đã được nộp.';
     return { status: 409, body: { code: 'ATTEMPT_ENDED', message, attempt: viewAttempt(attempt) } };
   }
 
@@ -218,34 +226,48 @@ export class AttemptEngine {
   }
 
   /** Safe to repeat or race: the user lock lets only the first call grade and reward. */
-  submit(userId: string, attemptId: string) {
+  submit(userId: string, attemptId: string, { allowBlank = false } = {}) {
     return this.locked(userId, attemptId, async (tx, attempt, now) => {
       if (attempt.status === 'ABANDONED') return this.ended(attempt);
       if (attempt.status === 'COMPLETED') return ok(viewAttempt(attempt));
-      if (attempt.mode === 'PRACTICE' && attempt.questions.some(q => q.submittedAnswer === null)) {
+      if (attempt.mode === 'PRACTICE' && !(this.adapter.allowEarlySubmit && allowBlank) && attempt.questions.some(q => q.submittedAnswer === null)) {
         throw new HttpError(400, 'ANSWERS_MISSING', 'Hãy chốt đáp án cho tất cả các câu trước khi hoàn thành.');
       }
       return ok(viewAttempt(await finalizeLocked(tx, this.adapter, attempt, 'SUBMITTED', now)));
     });
   }
 
-  /** Records that the exam screen was left. Purely informative: it never changes the result. */
+  /**
+   * Records that the screen was left. Where a limit applies, reaching it submits the attempt.
+   * The browser cannot reliably block Esc or tab switching, so this server-side count and the
+   * automatic submission are the real protection; the overlay in the page is only a reminder.
+   */
   recordFocus(userId: string, attemptId: string, event: { eventId: string; type: string; awayMs?: number }) {
     return this.locked(userId, attemptId, async (tx, attempt, now) => {
       const owner = this.adapter.focusOwner?.(attemptId);
-      if (!owner || attempt.mode !== 'EXAM' || attempt.status !== 'ACTIVE') return ok({ recorded: false });
+      const limit = this.adapter.violationLimit?.();
+      if (!owner || (attempt.mode !== 'EXAM' && !limit)) return ok({ recorded: false });
+      const report = async (recorded: boolean) => {
+        const violations = await tx.attemptFocusEvent.count({ where: owner });
+        const state = limit ? { violations, violationLimit: limit } : {};
+        if (!limit || violations < limit || attempt.status !== 'ACTIVE') return ok({ recorded, ...state });
+        const finished = await finalizeLocked(tx, this.adapter, attempt, 'VIOLATION', now);
+        return ok({ recorded, ...state, attempt: viewAttempt(finished) });
+      };
       const existing = await tx.attemptFocusEvent.findUnique({ where: { id: event.eventId } });
       if (existing) {
-        const mine = 'bossAttemptId' in owner ? existing.bossAttemptId : existing.assignmentAttemptId;
-        if (mine !== attemptId) return ok({ recorded: false });
+        const mine = Object.entries(owner).every(([key, value]) => existing[key as keyof typeof existing] === value);
+        if (!mine) return ok({ recorded: false });
+        // The length of an absence is known on return, even after it submitted the attempt.
         if (event.awayMs !== undefined) await tx.attemptFocusEvent.update({ where: { id: existing.id }, data: { awayMs: event.awayMs } });
-        return ok({ recorded: true });
+        return report(true);
       }
+      if (attempt.status !== 'ACTIVE') return ok({ recorded: false });
       if (await tx.attemptFocusEvent.count({ where: owner }) >= MAX_FOCUS_EVENTS) return ok({ recorded: false });
       await tx.attemptFocusEvent.create({ data: {
         id: event.eventId, type: event.type, occurredAt: new Date(now.getTime() - (event.awayMs ?? 0)), awayMs: event.awayMs, ...owner,
       } });
-      return ok({ recorded: true });
+      return report(true);
     });
   }
 }

@@ -14,7 +14,7 @@ export default function Dialog({ title, children, onClose, busy = false, classNa
     };
   }, []);
   return (
-    <dialog ref={node} aria-labelledby={id} aria-busy={busy} className={`ui-dialog ${className}`}
+    <dialog ref={node} aria-modal="true" aria-labelledby={id} aria-busy={busy} className={`ui-dialog ${className}`}
       onCancel={(event) => { event.preventDefault(); if (!busy) onClose?.(); }}
       onClick={(event) => { if (event.target === node.current && !busy) onClose?.(); }}>
       <div className="ui-dialog__body">

@@ -40,5 +40,5 @@ const handle = (action: (engine: AttemptEngine, userId: string, attemptId: strin
 export const getAttempt = handle((engine, user, id) => engine.get(user, id));
 export const saveDraft = handle((engine, user, id, req) => engine.saveDraft(user, id, draftSchema.parse(req.body)));
 export const confirmAnswer = handle((engine, user, id, req) => engine.confirm(user, id, confirmSchema.parse(req.body)));
-export const submitAttempt = handle((engine, user, id) => engine.submit(user, id));
+export const submitAttempt = handle((engine, user, id, req) => engine.submit(user, id, { allowBlank: req.body?.allowBlank === true }));
 export const recordFocus = handle((engine, user, id, req) => engine.recordFocus(user, id, focusSchema.parse(req.body)));

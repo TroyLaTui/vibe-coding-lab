@@ -1,8 +1,9 @@
 import { BossQuestion, Prisma } from '@prisma/client';
-import { deadlineFrom, defaultBossMinutes } from '../config/examConfig';
+import { deadlineFrom, defaultBossMinutes, violationLimit } from '../config/examConfig';
 import { prisma } from '../config/prisma';
 import { AttemptAdapter, AttemptEngine, AttemptView, expireLocked, lockUser, StoredAttempt, unwrap, viewAttempt } from './attemptEngine';
 import { CoinRewardService } from './coinRewardService';
+import { LevelAttemptService } from './levelAttemptService';
 import { ProgressionService } from './progressionService';
 import { hasAnswer, snapshotHint, validAnswer } from './questionContent';
 import { StreakService } from './streakService';
@@ -12,8 +13,10 @@ export class BossError extends Error {
 }
 
 const TOTAL = 10;
-type AttemptWithQuestions = Prisma.BossAttemptGetPayload<{ include: { questions: true; boss: { include: { tense: true } } } }>;
-const includeAttempt = { questions: { orderBy: { position: 'asc' as const } }, boss: { include: { tense: true } } };
+type AttemptWithQuestions = Prisma.BossAttemptGetPayload<{ include: { questions: true; boss: { include: { tense: true } }; _count: { select: { focusEvents: true } } } }>;
+const includeAttempt = {
+  questions: { orderBy: { position: 'asc' as const } }, boss: { include: { tense: true } }, _count: { select: { focusEvents: true } },
+};
 const starsFor = (score: number, passThreshold = 7) => score < passThreshold ? 0 : score >= 9 ? 3 : score === 8 ? 2 : score === 7 ? 1 : 0;
 function validQuestion(question: BossQuestion): boolean {
   const payload = question.payload;
@@ -36,8 +39,8 @@ function toStored(attempt: AttemptWithQuestions): StoredAttempt {
   const passed = correctCount >= boss.passThreshold;
   return {
     id: attempt.id, userId: attempt.userId, kind: 'boss', mode: 'EXAM', status: attempt.status, title: boss.name,
-    startedAt: attempt.startedAt, deadlineAt: attempt.deadlineAt, completedAt: attempt.completedAt, endReason: attempt.endReason,
-    extra: { bossId: boss.id, boss: { id: boss.id, tenseId: boss.tenseId, name: boss.name, sourceStart: boss.sourceStart,
+    startedAt: attempt.startedAt, deadlineAt: attempt.deadlineAt, completedAt: attempt.completedAt, endReason: attempt.endReason, violations: attempt._count.focusEvents,
+    extra: { violationLimit: violationLimit(), bossId: boss.id, boss: { id: boss.id, tenseId: boss.tenseId, name: boss.name, sourceStart: boss.sourceStart,
       sourceEnd: boss.sourceEnd, passThreshold: boss.passThreshold } },
     questions: attempt.questions.map(q => ({ ...q, questionId: undefined, explanation: q.explanation, hint: snapshotHint(q.payload) })),
     result: attempt.status === 'COMPLETED' ? {
@@ -81,6 +84,7 @@ export const bossAttemptAdapter: AttemptAdapter = {
     }
   },
   focusOwner: bossAttemptId => ({ bossAttemptId }),
+  violationLimit: () => violationLimit(),
 };
 
 export class BossService {
@@ -90,18 +94,19 @@ export class BossService {
     const tense = await prisma.tense.findUnique({ where: { id: tenseId } });
     if (!tense) throw new BossError(404, 'Không tìm thấy thì này.');
     await this.closeExpired(userId);
+    await new LevelAttemptService().closeExpired(userId);
     const [levels, bosses, levelProgress, bossProgress, openLevels, openBosses] = await Promise.all([
       prisma.level.findMany({ where: { tenseId, ...(tense.code === 'PRESENT_SIMPLE' ? { order: { lte: 5 } } : {}) }, orderBy: { order: 'asc' } }),
       prisma.bossCheckpoint.findMany({ where: { tenseId, published: true }, orderBy: { groupIndex: 'asc' } }),
       prisma.levelProgress.findMany({ where: { userId, level: { tenseId } } }),
       prisma.bossProgress.findMany({ where: { userId, boss: { tenseId } } }),
       prisma.levelAttempt.findMany({ where: { userId, status: 'ACTIVE', level: { tenseId } },
-        select: { id: true, levelId: true, questions: { select: { submittedAnswer: true } } } }),
+        select: { id: true, levelId: true, deadlineAt: true, questions: { select: { submittedAnswer: true } } } }),
       prisma.bossAttempt.findMany({ where: { userId, status: 'ACTIVE', boss: { tenseId } },
         select: { id: true, bossId: true, deadlineAt: true, questions: { select: { submittedAnswer: true, draftAnswer: true } } } }),
     ]);
     const openByLevel = new Map(openLevels.map(a => [a.levelId, {
-      id: a.id, done: a.questions.filter(q => q.submittedAnswer !== null).length, total: a.questions.length,
+      id: a.id, done: a.questions.filter(q => q.submittedAnswer !== null).length, total: a.questions.length, deadlineAt: a.deadlineAt,
     }]));
     const openByBoss = new Map(openBosses.map(a => [a.bossId, {
       id: a.id, done: a.questions.filter(q => hasAnswer(q.submittedAnswer ?? q.draftAnswer)).length, total: a.questions.length, deadlineAt: a.deadlineAt,
@@ -125,7 +130,7 @@ export class BossService {
         nodes.push({ type: 'BOSS', id: boss.id, name: boss.name, groupIndex: boss.groupIndex, sourceStart: boss.sourceStart, sourceEnd: boss.sourceEnd, unlocked: bossUnlocked, passed: Boolean(p?.passedAt), bestScore: p?.bestScore ?? 0, bestStars: p?.bestStars ?? 0, activeAttempt: openByBoss.get(boss.id) ?? null });
       }
     }
-    return { tense: { id: tense.id, name: tense.name }, nodes };
+    return { tense: { id: tense.id, name: tense.name }, nodes, serverNow: new Date() };
   }
 
   async getBoss(userId: string, bossId: string) {
@@ -135,10 +140,12 @@ export class BossService {
     const [unlocked, progress, active] = await Promise.all([
       new ProgressionService().bossUnlocked(userId, boss),
       prisma.bossProgress.findUnique({ where: { userId_bossId: { userId, bossId } } }),
-      prisma.bossAttempt.findFirst({ where: { userId, bossId, status: 'ACTIVE' }, select: { id: true, startedAt: true, deadlineAt: true } }),
+      prisma.bossAttempt.findFirst({ where: { userId, bossId, status: 'ACTIVE' }, select: { id: true, startedAt: true, deadlineAt: true, _count: { select: { focusEvents: true } } } }),
     ]);
     return { id: boss.id, tenseId: boss.tenseId, name: boss.name, groupIndex: boss.groupIndex, sourceStart: boss.sourceStart, sourceEnd: boss.sourceEnd, passThreshold: boss.passThreshold, unlocked, passed: Boolean(progress?.passedAt), bestScore: progress?.bestScore ?? 0, bestStars: progress?.bestStars ?? 0,
-      questionCount: TOTAL, durationMinutes: boss.durationMinutes ?? defaultBossMinutes(), activeAttempt: active, serverNow: new Date() };
+      questionCount: TOTAL, durationMinutes: boss.durationMinutes ?? defaultBossMinutes(), violationLimit: violationLimit(),
+      activeAttempt: active && { id: active.id, startedAt: active.startedAt, deadlineAt: active.deadlineAt, violations: active._count.focusEvents },
+      serverNow: new Date() };
   }
 
   async start(userId: string, bossId: string) {

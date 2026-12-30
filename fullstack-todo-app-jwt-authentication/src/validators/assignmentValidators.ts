@@ -32,6 +32,6 @@ const answer = z.union([z.string().max(200), z.number(), z.array(z.number().null
 export const draftSchema = z.object({ questionId: id, revision: z.number().int().positive().max(2147483646), answer, flagged: z.boolean() }).strict();
 export const confirmSchema = z.object({ questionId: id, answer: z.union([z.string(), z.number(), z.array(z.number())]) }).strict();
 export const focusSchema = z.object({
-  eventId: z.string().uuid(), type: z.enum(['TAB_HIDDEN', 'FULLSCREEN_EXIT']),
+  eventId: z.string().uuid(), type: z.enum(['TAB_HIDDEN', 'FULLSCREEN_EXIT', 'WINDOW_BLUR']),
   awayMs: z.number().int().nonnegative().max(86_400_000).optional(),
 }).strict();

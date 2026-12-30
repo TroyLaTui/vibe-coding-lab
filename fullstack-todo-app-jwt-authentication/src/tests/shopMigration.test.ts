@@ -7,7 +7,7 @@ import { PrismaClient } from '@prisma/client';
 import { prisma } from '../config/prisma';
 
 const migration = '20261130000000_shop_redemptions';
-const laterMigration = '20261230000000_exam_room_assignments';
+const laterMigrations = ['20261230000000_exam_room_assignments', '20261231000000_level_timer_violations'];
 const source = resolve(__dirname, '../../prisma');
 let localUrl: URL;
 
@@ -31,7 +31,7 @@ test.each(['fresh', 'upgrade'] as const)('applies migration 13 on a %s guarded s
   const workspace = mkdtempSync(join(tmpdir(), 'shop-prisma-'));
   const client = new PrismaClient({ datasources: { db: { url: url.toString() } } });
   const migrations = (excludeNew: boolean) => cpSync(join(source, 'migrations'), join(workspace, 'migrations'), {
-    recursive: true, filter: file => !file.endsWith(laterMigration) && (!excludeNew || !file.endsWith(migration)),
+    recursive: true, filter: file => !laterMigrations.some(name => file.endsWith(name)) && (!excludeNew || !file.endsWith(migration)),
   });
   const migrate = () => execFileSync(process.execPath, [
     require.resolve('prisma'), 'migrate', 'deploy', '--schema', join(workspace, 'schema.prisma'),

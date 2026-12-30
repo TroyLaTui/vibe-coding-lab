@@ -3,6 +3,7 @@ import Button from "./Button";
 import Card from "./Card";
 import { CURRENCY } from "../../config/currency";
 import { coinReasonText } from "../../services/coinReason";
+import { attemptStatus } from "../../reusable/attemptStatus";
 
 /* ============================================================
    ResultModal — refactor từ components/reusable/ResultModal.jsx
@@ -40,6 +41,7 @@ export default function ResultModal({
   onReplay,
   onContinue,
   onReview,
+  endReason,
 }) {
   const passed = passedResult ?? stars > 0;
   const dialogRef = useRef(null);
@@ -87,6 +89,7 @@ export default function ResultModal({
       aria-label="Kết quả bài học"
     >
       <Card shine className="result-card w-full max-w-md p-5 sm:p-8 text-center">
+        {(endReason === "TIMEOUT" || endReason === "VIOLATION") && <p role="status" className="notice mb-3">{attemptStatus(endReason)}</p>}
         <p className="font-sans text-sm text-accent">
           {passed ? "Trận đấu kết thúc" : "Cùng ôn lại và thử tiếp nhé"}
         </p>

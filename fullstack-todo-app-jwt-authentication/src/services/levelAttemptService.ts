@@ -1,6 +1,7 @@
 import { Prisma, Question, QuestionDifficulty } from '@prisma/client';
+import { ATTEMPT_DURATION_SEC, violationLimit } from '../config/examConfig';
 import { prisma } from '../config/prisma';
-import { AttemptAdapter, AttemptEngine, AttemptView, lockUser, StoredAttempt, unwrap, viewAttempt } from './attemptEngine';
+import { AttemptAdapter, AttemptEngine, AttemptView, expireLocked, lockUser, StoredAttempt, unwrap, viewAttempt } from './attemptEngine';
 import { CoinRewardService, conquestAmount } from './coinRewardService';
 import { hasFillBlankPolicy, validFillBlankPolicy } from './fillBlankGrading';
 import { ProgressionService } from './progressionService';
@@ -68,16 +69,19 @@ export function reviewedBankReady(
   return Object.entries(quota).every(([tier, count]) => pool.filter(q => q.difficulty === tier).length >= count);
 }
 
-type Attempt = Prisma.LevelAttemptGetPayload<{ include: { questions: true; level: { include: { tense: true } } } }>;
-const includeAttempt = { questions: { orderBy: { position: 'asc' as const } }, level: { include: { tense: true } } };
+type Attempt = Prisma.LevelAttemptGetPayload<{ include: { questions: true; level: { include: { tense: true } }; _count: { select: { focusEvents: true } } } }>;
+const includeAttempt = {
+  questions: { orderBy: { position: 'asc' as const } }, level: { include: { tense: true } }, _count: { select: { focusEvents: true } },
+};
 
 function toStored(attempt: Attempt): StoredAttempt {
   const { level } = attempt;
   return {
     id: attempt.id, userId: attempt.userId, kind: 'level', mode: 'PRACTICE', status: attempt.status,
-    title: `Level ${level.order}: ${level.name}`, startedAt: attempt.startedAt, deadlineAt: null,
-    completedAt: attempt.completedAt, endReason: null,
+    title: `Level ${level.order}: ${level.name}`, startedAt: attempt.startedAt, deadlineAt: attempt.deadlineAt,
+    completedAt: attempt.completedAt, endReason: attempt.endReason, violations: attempt._count.focusEvents,
     extra: {
+      violationLimit: violationLimit(),
       teachingFallback: attempt.teachingFallback,
       level: { id: level.id, tenseId: level.tenseId, order: level.order, name: level.name, passScore: level.passScore,
         coinReward: attempt.teachingFallback ? 0 : conquestAmount(level.tense.code, 'LEVEL', level.order) },
@@ -100,7 +104,10 @@ export const levelAttemptAdapter: AttemptAdapter = {
     return attempt && toStored(attempt);
   },
   updateQuestion: (tx, id, data) => tx.levelAttemptQuestion.update({ where: { id }, data }),
-  async finish(tx, { id: attemptId, userId }, { at, correctCount }) {
+  focusOwner: levelAttemptId => ({ levelAttemptId }),
+  violationLimit: () => violationLimit(),
+  allowEarlySubmit: true,
+  async finish(tx, { id: attemptId, userId }, { at, reason, correctCount, answeredCount }) {
     const attempt = await tx.levelAttempt.findUniqueOrThrow({ where: { id: attemptId }, include: includeAttempt });
     const { level, levelId } = attempt;
     const score = correctCount * 10;
@@ -117,9 +124,10 @@ export const levelAttemptAdapter: AttemptAdapter = {
       update: { bestScore: Math.max(score, progress?.bestScore ?? 0), stars: Math.max(stars, progress?.stars ?? 0),
         passedAt: progress?.passedAt ?? (passed ? at : null), lastPlayedAt: at } });
     await tx.levelAttempt.update({ where: { id: attemptId }, data: {
-      status: 'COMPLETED', score, stars, coinAwarded: reward.amount, coinReason: reward.reason, completedAt: at,
+      status: 'COMPLETED', score, stars, coinAwarded: reward.amount, coinReason: reward.reason, completedAt: at, endReason: reason,
     } });
-    if (!attempt.teachingFallback) {
+    // A lesson left blank until the clock ran out is not a learning day.
+    if (!attempt.teachingFallback && answeredCount > 0) {
       await StreakService.recordActivity(tx, userId, { type: 'attempt', score, at, startedAt: attempt.startedAt });
     }
   },
@@ -149,8 +157,10 @@ export class LevelAttemptService {
       if (!level || level.order < 1 || level.order > 5) throw new LevelAttemptError(404, 'Không tìm thấy bài học này.');
       if (!await new ProgressionService(tx).levelUnlocked(userId, level)) throw new LevelAttemptError(403, 'Bài học này chưa mở khóa.');
       const active = await tx.levelAttempt.findFirst({ where: { userId, levelId, status: 'ACTIVE' }, include: includeAttempt });
-      if (active && !restart) return viewAttempt(toStored(active));
-      if (active) await tx.levelAttempt.update({ where: { id: active.id }, data: { status: 'ABANDONED', completedAt: new Date() } });
+      // Starting again never resets the clock; an expired attempt is closed and shown first.
+      const current = active && await expireLocked(tx, levelAttemptAdapter, toStored(active));
+      if (current && !restart) return viewAttempt(current);
+      if (active && current?.status === 'ACTIVE') await tx.levelAttempt.update({ where: { id: active.id }, data: { status: 'ABANDONED', completedAt: new Date() } });
       const pool = await tx.question.findMany({ where: { levelId, ...publishedQuestionWhere } });
       const quota = LEVEL_QUOTAS[level.order];
       let chosen: Question[];
@@ -169,11 +179,39 @@ export class LevelAttemptService {
       } else {
         throw new LevelAttemptError(409, 'Bài học này chưa đủ câu hỏi đã duyệt.');
       }
-      const attempt = await tx.levelAttempt.create({ data: { userId, levelId, teachingFallback, questions: { create: chosen.map((q, i) => ({
+      const startedAt = new Date();
+      const attempt = await tx.levelAttempt.create({ data: { userId, levelId, teachingFallback, startedAt,
+        deadlineAt: new Date(startedAt.getTime() + ATTEMPT_DURATION_SEC * 1000), questions: { create: chosen.map((q, i) => ({
         questionId: q.id, position: i + 1, type: q.type, prompt: q.prompt, ...snapshotQuestion(q), difficulty: q.difficulty,
       })) } }, include: includeAttempt });
       return viewAttempt(toStored(attempt));
     });
+  }
+
+  /** Closes lessons whose time is over, so lists never show a finished one as open. */
+  async closeExpired(userId: string, levelId?: string) {
+    const expired = await prisma.levelAttempt.findMany({
+      where: { userId, levelId, status: 'ACTIVE', deadlineAt: { lte: new Date() } }, select: { id: true },
+    });
+    for (const { id } of expired) await this.engine.get(userId, id);
+  }
+
+  /** What the introduction screen shows before the clock starts. Creates nothing. */
+  async intro(userId: string, levelId: string) {
+    const level = await prisma.level.findUnique({ where: { id: levelId } });
+    if (!level || level.order < 1 || level.order > 5) throw new LevelAttemptError(404, 'Không tìm thấy bài học này.');
+    await this.closeExpired(userId, levelId);
+    const [unlocked, active] = await Promise.all([
+      new ProgressionService().levelUnlocked(userId, level),
+      prisma.levelAttempt.findFirst({ where: { userId, levelId, status: 'ACTIVE' },
+        select: { id: true, deadlineAt: true, _count: { select: { focusEvents: true } } } }),
+    ]);
+    return {
+      id: level.id, tenseId: level.tenseId, order: level.order, name: level.name, passScore: level.passScore,
+      unlocked, questionCount: 10, durationMinutes: ATTEMPT_DURATION_SEC / 60, violationLimit: violationLimit(),
+      activeAttempt: active && { id: active.id, deadlineAt: active.deadlineAt, violations: active._count.focusEvents },
+      serverNow: new Date(),
+    };
   }
 
   async completedHistory(userId: string, tenseId: string) {
@@ -181,7 +219,7 @@ export class LevelAttemptService {
       where: { userId, status: 'COMPLETED', level: { tenseId, order: { gte: 1, lte: 5 } } },
       orderBy: { completedAt: 'desc' },
       take: 100,
-      select: { id: true, levelId: true, completedAt: true, score: true },
+      select: { id: true, levelId: true, completedAt: true, score: true, endReason: true },
     });
   }
 }

@@ -301,12 +301,25 @@ export class AttemptSession {
       const landed = entry.dirty && sameAnswer(question.answer, entry.answer) && question.flagged === entry.flagged;
       if (question.confirmed || landed || (!entry.dirty && question.revision >= entry.revision)) this.#take(entry, question);
     }
-    this.#attempt = { ...this.#attempt, deadlineAt: attempt.deadlineAt };
+    this.#attempt = { ...this.#attempt, deadlineAt: attempt.deadlineAt, violations: attempt.violations };
     this.#publish();
     void this.flush();
   }
 
-  recordFocus(event) { return this.#phase === "active" ? this.#api.recordFocus(this.#kind, this.#attempt.id, event).catch(() => {}) : Promise.resolve(); }
+  /** Reports leaving the screen. The server may answer by submitting the attempt. */
+  async recordFocus(event) {
+    // The length of the last absence is still worth sending after it closed the attempt.
+    if (this.#phase !== "active" && event.awayMs === undefined) return;
+    // Answers typed just before leaving must be in before the server can close the attempt.
+    if (this.#phase === "active" && [...this.#entries.values()].some((entry) => entry.dirty)) await this.flush();
+    let reply;
+    try { reply = await this.#api.recordFocus(this.#kind, this.#attempt.id, event); } catch { return; }
+    if (this.#closed || this.#phase === "ended") return;
+    if (reply?.attempt) { this.#adopt(reply.attempt); return; }
+    if (reply?.violations === undefined) return;
+    this.#attempt = { ...this.#attempt, violations: reply.violations };
+    this.#publish();
+  }
 
   close() {
     this.flushOnLeave();

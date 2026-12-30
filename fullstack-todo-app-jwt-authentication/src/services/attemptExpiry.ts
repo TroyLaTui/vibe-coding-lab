@@ -3,7 +3,9 @@ import { prisma } from '../config/prisma';
 import { assignmentAttemptAdapter } from './assignmentService';
 import { AttemptEngine } from './attemptEngine';
 import { bossAttemptAdapter } from './bossService';
+import { levelAttemptAdapter } from './levelAttemptService';
 
+const levels = new AttemptEngine(levelAttemptAdapter);
 const bosses = new AttemptEngine(bossAttemptAdapter);
 const assignments = new AttemptEngine(assignmentAttemptAdapter);
 
@@ -15,10 +17,10 @@ const assignments = new AttemptEngine(assignmentAttemptAdapter);
 export async function finalizeExpiredAttempts(limit = 200): Promise<{ finalized: number; failed: number }> {
   const where = { status: 'ACTIVE' as const, deadlineAt: { lte: new Date() } };
   const options = { where, select: { id: true, userId: true }, orderBy: { deadlineAt: 'asc' as const }, take: limit };
-  const [bossRows, assignmentRows] = await Promise.all([prisma.bossAttempt.findMany(options), prisma.assignmentAttempt.findMany(options)]);
+  const [levelRows, bossRows, assignmentRows] = await Promise.all([prisma.levelAttempt.findMany(options), prisma.bossAttempt.findMany(options), prisma.assignmentAttempt.findMany(options)]);
   let finalized = 0;
   let failed = 0;
-  for (const [engine, rows] of [[bosses, bossRows], [assignments, assignmentRows]] as const) {
+  for (const [engine, rows] of [[levels, levelRows], [bosses, bossRows], [assignments, assignmentRows]] as const) {
     for (const { id, userId } of rows) {
       try {
         await engine.get(userId, id);

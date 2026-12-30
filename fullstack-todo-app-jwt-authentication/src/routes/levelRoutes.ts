@@ -4,7 +4,7 @@ import { LevelController } from '../controllers/levelController';
 import { requireAuth } from '../middleware/requireAuth';
 import { LevelRepository } from '../repositories/levelRepository';
 import { LevelService } from '../services/levelService';
-import { getCompletedLevelAttempts, getLevelAttempt, saveLevelAnswer, startLevelAttempt, submitLevelAttempt } from '../controllers/levelAttemptController';
+import { getCompletedLevelAttempts, getLevelAttempt, getLevelIntro, saveLevelAnswer, startLevelAttempt, submitLevelAttempt } from '../controllers/levelAttemptController';
 
 const router = Router();
 const levelController = new LevelController(new LevelService(new LevelRepository()));
@@ -19,6 +19,7 @@ router.get('/attempts/completed/:tenseId', requireAuth, getCompletedLevelAttempt
 router.get('/attempts/:attemptId', requireAuth, getLevelAttempt);
 router.put('/attempts/:attemptId/answers', requireAuth, saveLevelAnswer);
 router.post('/attempts/:attemptId/submit', requireAuth, submitLevelAttempt);
+router.get('/:id/intro', requireAuth, getLevelIntro);
 router.post('/:id/attempts', requireAuth, startLevelAttempt);
 router.get('/:id/questions', requireAuth, teachingOnly, levelController.getLevelQuestions);
 router.post('/:id/submit', requireAuth, teachingOnly, levelController.submitLevel);

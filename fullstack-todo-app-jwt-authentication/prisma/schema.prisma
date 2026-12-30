@@ -257,11 +257,16 @@ model LevelAttempt {
   coinReason String? @map("coin_reason")
   startedAt   DateTime @default(now()) @map("started_at")
   completedAt DateTime? @map("completed_at")
+  // Null on attempts started before Level lessons were timed: those stay untimed.
+  deadlineAt  DateTime? @map("deadline_at")
+  endReason   String?   @map("end_reason")
   user        User @relation(fields: [userId], references: [id], onDelete: Cascade)
   level       Level @relation(fields: [levelId], references: [id], onDelete: Restrict)
   questions   LevelAttemptQuestion[]
+  focusEvents AttemptFocusEvent[]
 
   @@index([userId, levelId, status])
+  @@index([status, deadlineAt])
   @@map("level_attempts")
 }
 
@@ -563,14 +568,17 @@ model AssignmentAttemptQuestion {
 // Neutral log of the student leaving the exam screen; never used for scoring.
 model AttemptFocusEvent {
   id                  String             @id @db.Uuid
+  levelAttemptId      String?            @map("level_attempt_id")
   bossAttemptId       String?            @map("boss_attempt_id")
   assignmentAttemptId String?            @map("assignment_attempt_id")
   type                String
   occurredAt          DateTime           @default(now()) @map("occurred_at")
   awayMs              Int?               @map("away_ms")
+  levelAttempt        LevelAttempt?      @relation(fields: [levelAttemptId], references: [id], onDelete: Cascade)
   bossAttempt         BossAttempt?       @relation(fields: [bossAttemptId], references: [id], onDelete: Cascade)
   assignmentAttempt   AssignmentAttempt? @relation(fields: [assignmentAttemptId], references: [id], onDelete: Cascade)
 
+  @@index([levelAttemptId])
   @@index([bossAttemptId])
   @@index([assignmentAttemptId])
   @@map("attempt_focus_events")

@@ -51,7 +51,7 @@ describe('deploy source migration preflight', () => {
     verifySourceMigrations: (directory: string) => void;
   };
   const source = resolve(__dirname, '../../prisma/migrations');
-  const lastMigration = '20261230000000_exam_room_assignments';
+  const lastMigration = '20261231000000_level_timer_violations';
   let directory: string;
 
   beforeEach(() => {
@@ -63,7 +63,7 @@ describe('deploy source migration preflight', () => {
     rmSync(directory, { recursive: true, force: true });
   });
 
-  it('accepts the 14 approved migrations and Prisma lock file', () => {
+  it('accepts the 15 approved migrations and Prisma lock file', () => {
     expect(() => verifySourceMigrations(directory)).not.toThrow();
   });
 

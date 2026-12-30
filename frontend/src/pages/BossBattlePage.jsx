@@ -4,7 +4,7 @@ import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import BossCharacter from "../components/boss/BossCharacter";
 import BossResult from "../components/boss/BossResult";
 import ExamIntro from "../components/exam/ExamIntro";
-import ExamRoom from "../components/exam/ExamRoom";
+import LockedRoom from "../components/exam/LockedRoom";
 import Button from "../components/ui/Button";
 import StatePanel from "../components/ui/StatePanel";
 import { useAuth } from "../hooks/useAuth";
@@ -52,13 +52,13 @@ export default function BossBattlePage() {
   if (attempt?.status === "COMPLETED") return <div className="battle-root battle-root--result"><BossResult boss={boss} attempt={attempt} onJourney={journey} onReplay={reload}
     onReview={() => navigate(`/bosses/${bossId}/review/${attempt.id}`)} /></div>;
   if (!boss.unlocked && !boss.activeAttempt) return <main className="page-center"><StatePanel title="Boss chưa mở khóa" action={<Button type="button" onClick={journey}>Quay lại hành trình</Button>}>Em hãy vượt Level {boss.sourceStart}–{boss.sourceEnd} trước nhé.</StatePanel></main>;
-  if (attempt) return <ExamRoom key={attempt.id} attempt={attempt} userId={user.id} onExit={reload} onCompleted={(finished) => {
+  if (attempt) return <LockedRoom key={attempt.id} attempt={attempt} userId={user.id} onCompleted={(finished) => {
     shown.current = finished.id;
     setAttempt(finished);
     void wallet.refresh();
     setParams({ completed: finished.id }, { replace: true });
   }} />;
-  return <ExamIntro title={boss.name} eyebrow={`Trận Boss ${boss.groupIndex} · Level ${boss.sourceStart}–${boss.sourceEnd}`} art={<BossCharacter pose="intro" />}
+  return <ExamIntro strict violationLimit={boss.violationLimit} title={boss.name} eyebrow={`Trận Boss ${boss.groupIndex} · Level ${boss.sourceStart}–${boss.sourceEnd}`} art={<BossCharacter pose="intro" />}
     note="Bài thi tổng hợp kiến thức của cả chặng. Mỗi câu đúng là một cú sút vào khung thành của Người Gác." questionCount={boss.questionCount} durationMinutes={boss.durationMinutes}
     passText={`${boss.passThreshold}/${boss.questionCount} câu đúng`} activeAttempt={boss.activeAttempt} serverNow={boss.serverNow} start={() => startBossAttempt(bossId)} onLeave={journey} leaveLabel="Quay lại hành trình"
     onStarted={(started) => {

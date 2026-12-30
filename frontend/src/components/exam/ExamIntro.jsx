@@ -1,26 +1,20 @@
-import { useEffect, useState } from "react";
-import { enterFullscreen, leaveFullscreen } from "../../services/fullscreen";
+import { useState } from "react";
+import useCountdown from "../../reusable/useCountdown";
+import { enterFullscreen, fullscreenSupported, leaveFullscreen } from "../../services/fullscreen";
 import { getErrorMessage } from "../../services/api";
 import { formatClock } from "../quiz/answerState";
 import Button from "../ui/Button";
 
 /** Everything a learner should know before the clock starts. The attempt is created by the button. */
-export default function ExamIntro({ title, eyebrow, note, art, questionCount, durationMinutes, passText, activeAttempt, serverNow, start, onStarted, onLeave, leaveLabel = "Quay lại" }) {
+export default function ExamIntro({ title, eyebrow, note, art, questionCount, durationMinutes, passText, activeAttempt, serverNow, start, onStarted, onLeave, leaveLabel = "Quay lại", strict = false, violationLimit, practice = false }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  const [left, setLeft] = useState(null);
   const deadline = activeAttempt?.deadlineAt;
+  const left = useCountdown(deadline, { serverNow });
   // Attempts opened before timing existed keep their original terms.
   const untimed = activeAttempt ? !deadline : !durationMinutes;
-  useEffect(() => {
-    if (!deadline) return undefined;
-    const base = Date.parse(deadline) - Date.parse(serverNow);
-    const opened = performance.now();
-    const tick = () => setLeft(Math.max(0, base - (performance.now() - opened)));
-    tick();
-    const timer = setInterval(tick, 500);
-    return () => clearInterval(timer);
-  }, [deadline, serverNow]);
+  // Once the clock runs there is no way out, unless this device could never enter the exam.
+  const leavable = !(strict && activeAttempt && fullscreenSupported());
 
   const begin = async () => {
     if (busy) return;
@@ -29,6 +23,12 @@ export default function ExamIntro({ title, eyebrow, note, art, questionCount, du
     setBusy(true);
     setError("");
     try {
+      // A Level or Boss does not start, and its clock does not run, without fullscreen.
+      if (strict && !await fullscreen) {
+        setError("Em cần mở toàn màn hình mới làm được bài này. Trình duyệt trên máy này không cho phép, hãy thử trên máy tính hoặc trình duyệt khác.");
+        setBusy(false);
+        return;
+      }
       const attempt = await start();
       await fullscreen;
       if (attempt.status !== "ACTIVE") void leaveFullscreen();
@@ -56,15 +56,17 @@ export default function ExamIntro({ title, eyebrow, note, art, questionCount, du
             {passText && <div><dt>Để vượt qua</dt><dd>{passText}</dd></div>}
           </dl>
           <ul className="exam-intro__rules">
-            <li>Đáp án tự lưu. Em được đổi, bỏ qua và đánh dấu câu cho đến khi nộp.</li>
+            <li>{practice ? "Đáp án tự lưu. Chốt từng câu để xem lời giải; câu chưa chốt vẫn đổi được cho đến khi nộp." : "Đáp án tự lưu. Em được đổi, bỏ qua và đánh dấu câu cho đến khi nộp."}</li>
             {!untimed && <li>Hết giờ, bài tự nộp với những câu đã lưu, kể cả khi em đã đóng trang.</li>}
-            <li>Bài mở toàn màn hình. Nếu em rời màn hình, đồng hồ vẫn chạy và lần rời được ghi lại.</li>
-            <li>Kết quả và lời giải hiện sau khi nộp.</li>
+            {strict
+              ? <li>Bài chỉ làm được ở chế độ toàn màn hình và không quay lại được cho đến khi nộp. Mỗi lần thoát toàn màn hình, chuyển sang cửa sổ khác hoặc tải lại trang đều được ghi lại, đồng hồ vẫn chạy; đủ {violationLimit} lần, bài tự nộp.</li>
+              : <li>Bài mở toàn màn hình. Nếu em rời màn hình, đồng hồ vẫn chạy và lần rời được ghi lại.</li>}
+            {!practice && <li>Kết quả và lời giải hiện sau khi nộp.</li>}
           </ul>
           {error && <p role="alert" className="notice notice--error">{error}</p>}
           <div className="exam-intro__actions">
             <Button type="button" size="lg" disabled={busy} onClick={begin}>{busy ? "Đang mở bài…" : activeAttempt ? "Tiếp tục làm bài" : "Bắt đầu"}</Button>
-            <Button type="button" size="lg" variant="ghost" disabled={busy} onClick={onLeave}>{leaveLabel}</Button>
+            {leavable && <Button type="button" size="lg" variant="ghost" disabled={busy} onClick={onLeave}>{leaveLabel}</Button>}
           </div>
         </div>
       </section>

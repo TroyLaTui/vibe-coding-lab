@@ -318,7 +318,6 @@ a.tense-card:hover { border-color: var(--color-training); }
 .price-list > div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; border-bottom: 1px solid var(--color-line); }
 .price-list dd { font-weight: 700; font-variant-numeric: tabular-nums; }
 .price-list [data-total="true"] { border-bottom: 0; font-size: 17px; }
-.journey-history--none { padding-top: 12px; font-size: 14px; color: var(--color-muted); }
 
 /* ---------- Sections that fold on phones ---------- */
 .fold > summary { display: flex; align-items: center; justify-content: space-between; gap: 12px; cursor: pointer; list-style: none; }
@@ -399,3 +398,26 @@ a.tense-card:hover { border-color: var(--color-training); }
   .results-table td { display: flex; justify-content: space-between; gap: 16px; }
   .results-table td::before { content: attr(data-label); color: var(--color-muted); }
 }
+
+/* Level and Boss: clock, time bar and attempt history. */
+.exam-head--locked { grid-template-columns: minmax(0, 1fr) auto auto; column-gap: clamp(20px, 6cqi, 64px); }
+.exam-head .exam-clock[data-level="ok"] { border-color: var(--color-training); color: var(--color-training); }
+.exam-head .exam-clock[data-level="warn"] { border-color: var(--color-warning); background: var(--color-warning-soft); color: var(--color-warning); }
+.exam-head .exam-clock[data-level="danger"] { border-color: var(--color-error); background: var(--color-error-soft); color: var(--color-error); }
+.exam-clock[data-blink="true"] span { animation: clock-blink 1.2s ease-in-out infinite; }
+@keyframes clock-blink { 50% { opacity: .45; } }
+@media (prefers-reduced-motion: reduce) { .exam-clock[data-blink="true"] span { animation: none; } }
+.time-bar { --time-color: var(--color-training); margin-bottom: 16px; }
+.time-bar[data-level="warn"] { --time-color: var(--color-warning); }
+.time-bar[data-level="danger"] { --time-color: var(--color-error); }
+.time-bar p { display: flex; justify-content: space-between; gap: 8px; font-size: 14px; }
+.time-bar strong { color: var(--time-color); font-variant-numeric: tabular-nums; }
+.time-bar__track { height: 10px; margin-top: 6px; border-radius: 6px; overflow: hidden; background: var(--color-card-base); }
+.time-bar__track span { display: block; height: 100%; border-radius: inherit; background: var(--time-color); transition: width .25s linear, background-color .6s ease; }
+@media (prefers-reduced-motion: reduce) { .time-bar__track span { transition: none; } }
+.attempt-list { display: grid; }
+.attempt-list li + li { border-top: 1px solid var(--color-line); }
+.attempt-list__item { display: grid; grid-template-columns: 80px minmax(0, 1fr) auto; align-items: center; gap: 12px; width: 100%; min-height: 56px; padding: 8px 6px; text-align: left; border-radius: 8px; }
+.attempt-list__item:hover { background: var(--color-surface-muted); }
+.attempt-list__item small { display: block; color: var(--color-muted); }
+.attempt-list__go { color: var(--color-accent); }

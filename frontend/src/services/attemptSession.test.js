@@ -108,3 +108,21 @@ test("a practice answer locks only after the server accepted it", async () => {
   assert.equal(session.setAnswer("q1", 0), false);
   session.close();
 });
+
+test("leaving the screen saves the answer first, then takes the server's count or result", async () => {
+  const calls = [];
+  let reply = { recorded: true, violations: 1, violationLimit: 3 };
+  const session = open({
+    saveDraft: async (_kind, _id, body) => { calls.push("save"); return { revision: body.revision, serverNow: START }; },
+    recordFocus: async () => { calls.push("event"); return reply; },
+  }, { delay: 60_000 });
+  session.setAnswer("q1", 2);
+  await session.recordFocus({ eventId: "e1", type: "FULLSCREEN_EXIT" });
+  assert.deepEqual(calls, ["save", "event"]);
+  assert.equal(session.getSnapshot().attempt.violations, 1);
+  reply = { recorded: true, violations: 3, violationLimit: 3, attempt: attempt({ status: "COMPLETED", endReason: "VIOLATION", violations: 3 }) };
+  await session.recordFocus({ eventId: "e2", type: "TAB_HIDDEN" });
+  assert.equal(session.getSnapshot().phase, "ended");
+  assert.equal(session.getSnapshot().attempt.endReason, "VIOLATION");
+  session.close();
+});

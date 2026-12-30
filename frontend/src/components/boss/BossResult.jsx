@@ -1,4 +1,5 @@
 import BossCharacter from "./BossCharacter";
+import { attemptStatus } from "../../reusable/attemptStatus";
 import { CURRENCY } from "../../config/currency";
 import { coinReasonText } from "../../services/coinReason";
 import Button from "../ui/Button";
@@ -12,7 +13,7 @@ export default function BossResult({ boss, attempt, onJourney, onReplay, onRevie
       <section className="exam-intro__card academy-card" aria-labelledby="boss-result-title">
         <div className="exam-intro__art" aria-hidden="true"><BossCharacter pose={passed ? "defeated" : "low_hp"} /></div>
         <div className="exam-intro__copy">
-          <p className="academy-eyebrow">{endReason === "TIMEOUT" ? "Hết giờ, bài đã tự nộp" : "Đã nộp bài"}</p>
+          <p className="academy-eyebrow">{endReason === "TIMEOUT" ? "Hết giờ, bài đã tự nộp" : endReason === "VIOLATION" ? attemptStatus(endReason) : "Đã nộp bài"}</p>
           <h1 id="boss-result-title">{passed ? "Chiến thắng!" : "Chưa vượt Boss"}</h1>
           <p className="exam-intro__note" role="status">{passed ? `${boss.name} đã nhường đường cho em.` : `Cần ${boss.passThreshold}/${total} câu đúng. Xem lại lời giải rồi thử lại nhé.`}</p>
           <dl className="exam-intro__facts">

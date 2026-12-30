@@ -7,6 +7,8 @@ import { Prisma, PrismaClient } from '@prisma/client';
 import { prisma } from '../config/prisma';
 
 const migration = '20261230000000_exam_room_assignments';
+// Builds on the exam room, so it is applied together with it.
+const later = '20261231000000_level_timer_violations';
 
 it('adds the exam room to a populated database without touching old attempts, scores or balances', async () => {
   const url = new URL(process.env.DATABASE_URL ?? '');
@@ -21,7 +23,7 @@ it('adds the exam room to a populated database without touching old attempts, sc
     { env: { ...process.env, DATABASE_URL: url.toString() }, stdio: 'pipe', timeout: 25000 });
   try {
     cpSync(join(source, 'schema.prisma'), join(temp, 'schema.prisma'));
-    cpSync(join(source, 'migrations'), join(temp, 'migrations'), { recursive: true, filter: file => !file.endsWith(migration) });
+    cpSync(join(source, 'migrations'), join(temp, 'migrations'), { recursive: true, filter: file => !file.endsWith(migration) && !file.endsWith(later) });
     migrate();
     // Same shape as the audited account: 100 Coin, open attempts, one of them answered wrongly.
     for (const sql of [
@@ -41,7 +43,7 @@ it('adds the exam room to a populated database without touching old attempts, sc
     const dump = async (step: string): Promise<Record<string, Record<string, unknown>[]>> => Object.fromEntries(await Promise.all(tables.map(async table =>
       [table, await db.$queryRawUnsafe<Record<string, unknown>[]>(`SELECT * FROM "${table}" ORDER BY id /* ${step} */`)])));
     const before = await dump('before');
-    cpSync(join(source, 'migrations', migration), join(temp, 'migrations', migration), { recursive: true });
+    for (const name of [migration, later]) cpSync(join(source, 'migrations', name), join(temp, 'migrations', name), { recursive: true });
     migrate();
     const after = await dump('after');
     for (const table of tables) {

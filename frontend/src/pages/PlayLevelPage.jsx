@@ -2,7 +2,9 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
 
 import FocusShell from "../components/exam/FocusShell";
-import PracticeRoom from "../components/exam/PracticeRoom";
+import ExamIntro from "../components/exam/ExamIntro";
+import LockedRoom from "../components/exam/LockedRoom";
+import LessonIllustration from "../components/home/LessonIllustration";
 import { countReviewedCorrect } from "../components/quiz/answerReview";
 import Button from "../components/ui/Button";
 import ResultModal from "../components/ui/ResultModal";
@@ -10,9 +12,8 @@ import StatePanel from "../components/ui/StatePanel";
 import { useAuth } from "../hooks/useAuth";
 import { useWallet } from "../hooks/useWallet";
 import { getErrorMessage } from "../services/api";
-import { enterFullscreen } from "../services/fullscreen";
 import { fetchAttempt } from "../services/attemptService";
-import { startLevelAttempt } from "../services/levelService";
+import { fetchLevelIntro, startLevelAttempt } from "../services/levelService";
 import { readQuestionDraft } from "../services/matchingDrafts";
 
 const MAX_STARS = 3;
@@ -27,6 +28,7 @@ export default function PlayLevelPage() {
   const [params] = useSearchParams();
   const completedId = params.get("completed");
   const [attempt, setAttempt] = useState(null);
+  const [intro, setIntro] = useState(null);
   const [error, setError] = useState(null);
   const [request, setRequest] = useState(0);
   const shown = useRef(null);
@@ -37,9 +39,12 @@ export default function PlayLevelPage() {
     let mounted = true;
     setAttempt(null);
     setError(null);
-    (completedId ? fetchAttempt("level", completedId) : startLevelAttempt(levelId)).then((result) => {
+    setIntro(null);
+    // Opening the page creates nothing: the clock starts with the button of the introduction.
+    (completedId ? fetchAttempt("level", completedId) : fetchLevelIntro(levelId)).then((result) => {
       if (!mounted) return;
-      if (result.level.id !== levelId || (completedId && result.status !== "COMPLETED")) setError({ status: 404 });
+      if (!completedId) setIntro(result);
+      else if (result.level.id !== levelId || result.status !== "COMPLETED") setError({ status: 404 });
       else setAttempt(result);
     }, (cause) => { if (mounted) setError(cause); });
     return () => { mounted = false; };
@@ -48,7 +53,7 @@ export default function PlayLevelPage() {
   // Choices kept only in this browser by the previous version continue where they were.
   const legacyDraft = useCallback((question) => attempt && readQuestionDraft(user.id, attempt, question), [attempt, user?.id]);
 
-  const tenseId = attempt?.level.tenseId ?? location.state?.tenseId;
+  const tenseId = attempt?.level.tenseId ?? intro?.tenseId ?? location.state?.tenseId;
   const list = tenseId ? `/tenses/${tenseId}/levels` : "/tenses";
   const back = <Button type="button" variant="ghost" onClick={() => navigate(list)}>Về danh sách bài học</Button>;
 
@@ -60,26 +65,29 @@ export default function PlayLevelPage() {
       action={missing ? <Button type="button" onClick={() => navigate(list)}>Về danh sách bài học</Button> : back}>
       {missing ? "Bài học có thể đã được đổi hoặc đường dẫn chưa đúng." : getErrorMessage(error)}</StatePanel>);
   }
-  if (!attempt) return shell(<StatePanel kind="loading" title="Đang mở bài học…" />);
-  if (!attempt.questions.length) return shell(<StatePanel title="Bài học chưa có câu hỏi" onRetry={() => setRequest((value) => value + 1)} action={back}>Bài này đang được chuẩn bị. Em quay lại sau nhé.</StatePanel>);
+  const finished = (result) => {
+    shown.current = result.id;
+    setAttempt(result);
+    void wallet.refresh();
+    navigate(`/play/${levelId}?completed=${result.id}`, { replace: true, state: location.state });
+  };
+  const again = () => { shown.current = null; if (completedId) navigate(`/play/${levelId}`, { replace: true, state: location.state }); else setRequest((value) => value + 1); };
 
-  const { level } = attempt;
-  if (attempt.status === "COMPLETED") {
+  if (attempt?.status === "COMPLETED") {
     const { result } = attempt;
-    const again = () => { void enterFullscreen(); shown.current = null; if (completedId) navigate(`/play/${levelId}`, { replace: true, state: location.state }); else setRequest((value) => value + 1); };
     return shell(<ResultModal stars={result.stars} maxStars={MAX_STARS} correctCount={countReviewedCorrect(attempt.questions)} totalQuestions={attempt.questions.length}
-      coinsEarned={result.coinAwarded ?? 0} coinReason={result.coinReason} score={result.score} passed={result.passed}
+      coinsEarned={result.coinAwarded ?? 0} coinReason={result.coinReason} score={result.score} passed={result.passed} endReason={attempt.endReason}
       onReplay={again} onContinue={() => navigate(list)} onReview={() => navigate(`/play/${levelId}/review/${attempt.id}`, { state: { tenseId } })} />);
   }
-
-  return <PracticeRoom key={attempt.id} attempt={attempt} userId={user.id} title={`Level ${level.order}${level.name ? `: ${level.name}` : ""}`} subtitle={`Đạt ${level.passScore} điểm để qua`}
-    legacyDraft={legacyDraft} leaveLabel="Danh sách bài" onLeave={() => navigate(list)}
-    onRestart={async () => { void enterFullscreen(); setAttempt(await startLevelAttempt(levelId, true)); }}
-    onCompleted={(finished) => {
-      if (finished.status !== "COMPLETED") { setAttempt(null); setRequest((value) => value + 1); return; }
-      shown.current = finished.id;
-      setAttempt(finished);
-      void wallet.refresh();
-      navigate(`/play/${levelId}?completed=${finished.id}`, { replace: true, state: location.state });
-    }} />;
+  if (attempt) {
+    if (!attempt.questions.length) return shell(<StatePanel title="Bài học chưa có câu hỏi" onRetry={again} action={back}>Bài này đang được chuẩn bị. Em quay lại sau nhé.</StatePanel>);
+    return <LockedRoom key={attempt.id} attempt={attempt} userId={user.id} legacyDraft={legacyDraft}
+      onCompleted={(result) => { if (result.status === "COMPLETED") finished(result); else { setAttempt(null); again(); } }} />;
+  }
+  if (!intro) return shell(<StatePanel kind="loading" title="Đang mở bài học…" />);
+  if (!intro.unlocked && !intro.activeAttempt) return shell(<StatePanel title="Bài học này chưa mở khóa" action={back}>Em hãy vượt Level trước đó nhé.</StatePanel>);
+  return <ExamIntro strict practice title={`Level ${intro.order}${intro.name ? `: ${intro.name}` : ""}`} eyebrow={`Đạt ${intro.passScore} điểm để qua`}
+    art={<LessonIllustration order={intro.order} />} questionCount={intro.questionCount} durationMinutes={intro.durationMinutes} violationLimit={intro.violationLimit}
+    activeAttempt={intro.activeAttempt} serverNow={intro.serverNow} start={() => startLevelAttempt(levelId)} onLeave={() => navigate(list)} leaveLabel="Về danh sách bài học"
+    onStarted={(started) => (started.status === "COMPLETED" ? finished(started) : setAttempt(started))} />;
 }

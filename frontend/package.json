@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite --host 0.0.0.0",
     "build": "vite build",
-    "test": "node --test src/components/quiz/answerReview.test.js src/components/coinOutcomeRender.test.js src/components/dashboard/outcomes.test.js src/services/coinReason.test.js src/services/matchingDrafts.test.js src/services/clozeDrafts.test.js src/services/trueFalseDrafts.test.js src/services/authDraftLifecycle.test.js src/components/teacher/questionAuthoring.test.js src/components/shop/shop.test.js src/components/home/journeyPresentation.test.js src/services/sessionExpiry.test.js src/services/attemptSession.test.js src/components/quiz/answerState.test.js src/components/exam/navigation.test.js",
+    "test": "node --test src/components/quiz/answerReview.test.js src/components/coinOutcomeRender.test.js src/components/dashboard/outcomes.test.js src/services/coinReason.test.js src/services/matchingDrafts.test.js src/services/clozeDrafts.test.js src/services/trueFalseDrafts.test.js src/services/authDraftLifecycle.test.js src/components/teacher/questionAuthoring.test.js src/components/shop/shop.test.js src/components/home/journeyPresentation.test.js src/services/sessionExpiry.test.js src/services/attemptSession.test.js src/components/quiz/answerState.test.js src/components/exam/navigation.test.js src/reusable/countdown.test.js",
+    "test:e2e": "node --test --test-concurrency=1 e2e/exam-lock.e2e.mjs",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {

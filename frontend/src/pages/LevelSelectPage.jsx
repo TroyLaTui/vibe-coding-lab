@@ -14,8 +14,9 @@ import AcademyIcon from "../components/ui/AcademyIcon";
 import LessonIllustration from "../components/home/LessonIllustration";
 import LevelRewardNote from "../components/home/LevelRewardNote";
 import { RestartDialog } from "../components/exam/PracticeRoom";
+import AttemptHistoryDialog from "../reusable/AttemptHistoryDialog";
+import ActiveBossBar from "../components/boss/ActiveBossBar";
 import StatePanel from "../components/ui/StatePanel";
-import { enterFullscreen } from "../services/fullscreen";
 import { CURRENCY } from "../config/currency";
 import { lessonLabels, nextJourneyNode } from "../components/home/journeyPresentation";
 
@@ -48,6 +49,7 @@ export default function LevelSelectPage() {
   const [retryKey, setRetryKey] = useState(0);
   const [history, setHistory] = useState({ items: [], status: "loading" });
   const [restarting, setRestarting] = useState(null);
+  const [historyOf, setHistoryOf] = useState(null);
   const completedAttempts = history.items;
 
   useEffect(() => {
@@ -78,6 +80,8 @@ export default function LevelSelectPage() {
   const tenseName = journey?.tense?.name ?? "";
   const nextNode = nextJourneyNode(nodes);
   const passedCount = levels.filter((level) => level.passed).length;
+  const bosses = nodes.filter((node) => node.type === "BOSS");
+  const runningBoss = bosses.find((boss) => boss.activeAttempt);
 
   const handleLogout = async () => {
     await logout();
@@ -87,7 +91,10 @@ export default function LevelSelectPage() {
   return (
     <PageShell user={user} onLogout={handleLogout} active="levels">
       <div className="journey-page">
-        <Link to="/tenses" className="journey-back">← Chọn thì khác</Link>
+        <nav className="journey-crumbs" aria-label="Đường dẫn">
+          <Link to="/tenses">Các thì</Link><span aria-hidden="true">›</span><span aria-current="page">{tenseName || "Lộ trình"}</span>
+        </nav>
+        {runningBoss && <ActiveBossBar boss={runningBoss} serverNow={journey.serverNow} onExpired={() => setRetryKey((key) => key + 1)} />}
         <section className="journey-header" aria-labelledby="journey-title">
           <div className="min-w-0">
             <p className="academy-eyebrow"><AcademyIcon name="flag" /> Lộ trình học tập</p>
@@ -95,7 +102,8 @@ export default function LevelSelectPage() {
             {!loading && !error && levels.length > 0 && <>
               <p className="journey-progress-label">{passedCount}/{levels.length} Level đã vượt <span>· {totalStars}/{totalPossible} sao</span></p>
               <div className="journey-progress" role="img" aria-label={passedCount + " trên " + levels.length + " Level đã vượt"}><span style={{ width: (passedCount / levels.length) * 100 + "%" }} /></div>
-              <p className="journey-next-copy">{nextNode ? <><strong>Bài tiếp theo:</strong> {nextNode.type === "BOSS" ? "Boss · " : "Level " + nextNode.order + " · "}{nextNode.name}</> : "Em có thể luyện lại các bài đã mở để củng cố kiến thức."}</p>
+              {/* A Boss that comes next is already announced by its banner just below. */}
+              {nextNode?.type !== "BOSS" && <p className="journey-next-copy">{nextNode ? <><strong>Bài tiếp theo:</strong> Level {nextNode.order} · {nextNode.name}</> : "Em có thể luyện lại các bài đã mở để củng cố kiến thức."}</p>}
             </>}
           </div>
           <img className="journey-coach" src="/images/academy-captain-coach.png" width="1024" height="1536" alt="" aria-hidden="true" />
@@ -108,10 +116,12 @@ export default function LevelSelectPage() {
         {!loading && !error && nodes.length === 0 && <Card className="p-8 text-center"><p className="text-muted">Thì này chưa có bài học nào.</p><Button variant="secondary" className="mt-5" onClick={() => navigate("/tenses")}>← Chọn thì khác</Button></Card>}
 
         {!loading && !error && nodes.length > 0 && <>
-          <div className="journey-section-heading"><h2>Các bài luyện tập</h2><span>Theo thứ tự từ Level đến Boss</span></div>
+          {/* A running Boss is already the bar at the top. */}
+          {bosses.some((boss) => boss !== runningBoss) && <div className="journey-bosses">{bosses.filter((boss) => boss !== runningBoss).map((boss) => <BossJourneyNode key={boss.id} boss={boss} isNext={nextNode?.id === boss.id} />)}</div>}
+          <div className="journey-section-heading"><h2>Các bài luyện tập</h2><span>Vượt hết các Level để mở Boss</span></div>
           <div className="journey-grid">
             {nodes.map((level, i) => {
-              if (level.type === "BOSS") return <BossJourneyNode key={level.id} boss={level} isNext={nextNode?.id === level.id} />;
+              if (level.type === "BOSS") return null;
               const state = !level.unlocked ? "locked" : level.passed ? "completed" : nextNode?.id === level.id ? "next" : "available";
               const perfectAttempt = completedAttempts.find((attempt) => attempt.levelId === level.id && attempt.score === 100);
               const done = completedAttempts.filter((attempt) => attempt.levelId === level.id);
@@ -130,29 +140,20 @@ export default function LevelSelectPage() {
                       {lessonLabels[level.order] && <p className="journey-level__type">{lessonLabels[level.order]}</p>}
                     </div>
                     <h3>{level.name}</h3>
+                    <div className="journey-level__note"><LevelRewardNote attemptId={perfectAttempt?.id} /></div>
                     <div className="journey-level__stars" aria-label={level.starsEarned + "/3 sao"}>
                       <span className="flex gap-1">{[0, 1, 2].map((s) => <MiniStar key={s} filled={s < level.starsEarned} />)}</span>
                       <span>{level.starsEarned}/3 sao</span>
                     </div>
+                    <div className="journey-level__links">
+                      {level.unlocked && history.status === "ready" && <button type="button" className="quiz-text-button" aria-haspopup="dialog" onClick={() => setHistoryOf(level)}>Bài đã làm ({done.length})</button>}
+                      {level.unlocked && history.status === "error" && <span>Chưa tải được lịch sử làm bài.</span>}
+                      {active && <button type="button" className="quiz-text-button" onClick={() => setRestarting(level)}>Làm lại từ đầu</button>}
+                    </div>
                     <div className="journey-level__action">
-                      {level.unlocked ? <Button variant={state === "next" || active ? "primary" : "secondary"} className="w-full" onClick={() => { void enterFullscreen(); navigate(`/play/${level.id}`, { state: { tenseId } }); }}>{active ? "Làm tiếp" : level.passed ? "Luyện lại" : "Bắt đầu"}<AcademyIcon name="arrow" /></Button>
+                      {level.unlocked ? <Button variant={state === "next" || active ? "primary" : "secondary"} className="w-full" onClick={() => navigate(`/play/${level.id}`, { state: { tenseId } })}>{active ? "Làm tiếp" : level.passed ? "Luyện lại" : "Bắt đầu"}<AcademyIcon name="arrow" /></Button>
                         : <p className="journey-level__locked"><AcademyIcon name="lock" />{lockedMessage}</p>}
                     </div>
-                    {active && <button type="button" className="quiz-text-button" onClick={() => setRestarting(level)}>Làm lại từ đầu</button>}
-                    <LevelRewardNote attemptId={perfectAttempt?.id} />
-                    {level.unlocked && (done.length ? (
-                      <details className="journey-history">
-                        <summary>Bài đã làm ({done.length})</summary>
-                        <div className="mt-3 flex flex-col gap-2">
-                          {done.slice(0, 5).map((attempt) => (
-                            <button key={attempt.id} type="button" onClick={() => navigate(`/play/${level.id}/review/${attempt.id}`, { state: { tenseId } })} className="journey-history__attempt">
-                              {new Date(attempt.completedAt).toLocaleDateString("vi-VN")} · {attempt.score} điểm
-                            </button>
-                          ))}
-                        </div>
-                      </details>
-                    ) : history.status !== "loading" && <p className="journey-history journey-history--none">
-                      {history.status === "error" ? "Chưa tải được lịch sử làm bài." : active ? "Chưa nộp lượt nào. Lượt đang làm chưa tính vào lịch sử." : "Chưa có bài đã nộp."}</p>)}
                   </Card>
                 </Reveal>
               );
@@ -161,8 +162,10 @@ export default function LevelSelectPage() {
           <p className="journey-reward-rule"><AcademyIcon name="coin" /><span><strong>{CURRENCY}</strong> dành cho lần đầu đạt điểm tuyệt đối. Luyện lại không cộng thêm.</span></p>
         </>}
       </div>
+      {historyOf && <AttemptHistoryDialog title={`Bài đã làm · Level ${historyOf.order}`} attempts={completedAttempts.filter((attempt) => attempt.levelId === historyOf.id)}
+        onClose={() => setHistoryOf(null)} onOpen={(attempt) => navigate(`/play/${historyOf.id}/review/${attempt.id}`, { state: { tenseId } })} />}
       {restarting && <RestartDialog done={restarting.activeAttempt.done} total={restarting.activeAttempt.total} onClose={() => setRestarting(null)}
-        onConfirm={async () => { void enterFullscreen(); await startLevelAttempt(restarting.id, true); navigate(`/play/${restarting.id}`, { state: { tenseId } }); }} />}
+        onConfirm={async () => { await startLevelAttempt(restarting.id, true); navigate(`/play/${restarting.id}`, { state: { tenseId } }); }} />}
     </PageShell>
   );
 }
